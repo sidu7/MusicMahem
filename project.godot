@@ -22,7 +22,7 @@ driver/output_latency=16
 
 [autoload]
 
-AudioManagerSing="*res://scripts/core/audio_manager.gd"
+AudioManager="*res://scripts/core/audio_manager.gd"
 
 [display]
 
