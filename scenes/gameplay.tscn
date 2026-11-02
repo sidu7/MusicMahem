@@ -1,0 +1,29 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/drum.tscn" id="2_drum"]
+[ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="3_hud"]
+[ext_resource type="PackedScene" path="res://scenes/judgment.tscn" id="4_judgment"]
+[ext_resource type="Script" path="res://scripts/gameplay/gameplay.gd" id="1_gameplay"]
+[ext_resource type="PackedScene" path="res://scenes/left_note.tscn" id="5_left"]
+[ext_resource type="PackedScene" path="res://scenes/right_note.tscn" id="6_right"]
+
+[node name="Gameplay" type="Node2D"]
+script = ext_resource("1_gameplay")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+
+[node name="HitZoneMarker" type="ColorRect" parent="."]
+custom_minimum_size = Vector2(4, 120)
+offset_left = -2
+color = Color(1, 1, 1, 0.25)
+layout_mode = 2
+
+[node name="DrumVisual" parent="." instance=ext_resource("2_drum")]
+layout_mode = 2
+
+[node name="NoteContainer" type="Node2D" parent="."]
+layout_mode = 2
+
+[node name="HUD" parent="." instance=ext_resource("3_hud")]
+
+[node name="Judgment" parent="." instance=ext_resource("4_judgment")]

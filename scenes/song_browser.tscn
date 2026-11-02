@@ -1,0 +1,63 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/menus/song_browser.gd" id="1_browse"]
+
+[node name="SongBrowser" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ext_resource("1_browse")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.102, 0.102, 0.18, 1)
+
+[node name="VBoxContainer" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+margin_top = 20
+margin_left = 20
+margin_right = 1260
+margin_bottom = 700
+
+[node name="TopRow" type="HBoxContainer" parent="VBoxContainer"]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="VBoxContainer/TopRow"]
+layout_mode = 2
+text = "Select a Song"
+theme_override_font_sizes/font_size = 32
+custom_minimum_size = Vector2(0, 40)
+
+[node name="UploadButton" type="Button" parent="VBoxContainer/TopRow"]
+layout_mode = 2
+text = "+ Upload"
+custom_minimum_size = Vector2(120, 36)
+
+[node name="BackButton" type="Button" parent="VBoxContainer/TopRow"]
+layout_mode = 2
+text = "\u2190 Back"
+custom_minimum_size = Vector2(100, 36)
+
+[node name="RefreshButton" type="Button" parent="VBoxContainer/TopRow"]
+layout_mode = 2
+text = "\u21BB"
+custom_minimum_size = Vector2(40, 36)
+
+[node name="SongList" type="ItemList" parent="VBoxContainer"]
+layout_mode = 2
+fill_parent_size = true
+custom_minimum_size = Vector2(0, 400)
+
+[node name="StatusLabel" type="Label" parent="VBoxContainer"]
+layout_mode = 2
+text = "0 songs loaded"
+
+[connection signal="pressed" from="VBoxContainer/TopRow/BackButton" to="." method="_on_back_pressed"]
+[connection signal="pressed" from="VBoxContainer/TopRow/UploadButton" to="." method="_on_upload_pressed"]
+[connection signal="pressed" from="VBoxContainer/TopRow/RefreshButton" to="." method="_on_refresh_pressed"]
+[connection signal="item_selected" from="VBoxContainer/SongList" to="." method="_on_song_selected"]
