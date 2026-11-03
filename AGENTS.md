@@ -126,7 +126,7 @@ When a new task needs to be tracked, create a GitHub Issue using the `new-task.m
 
 Follow this cycle for every task:
 
-1. **Open the issue** — read the GitHub Issue and the corresponding task doc in `docs/<phase-folder>/task-NN-<slug>.md`.
+1. **Find the existing issue** — issues are pre-created for all tasks. Use `gh issue list --label "phase-N" --limit 50` (or `--search "task-slug"`) to locate the matching issue. Read both the GitHub Issue and the corresponding task doc in `docs/<phase-folder>/task-NN-<slug>.md`. Note the issue number for linking in the PR.
 2. **Branch**:
    ```powershell
    git checkout main
@@ -145,13 +145,14 @@ Follow this cycle for every task:
 6. **Push & create PR**:
    ```powershell
    git push origin feature/pN-taskM-short-title
-   gh pr create --title "feat: brief description" --body "Closes #<issue-number>" --label phase-N
+   gh pr create --title "feat: brief description" --body-file <temp-file> --label phase-N
    ```
    The PR body must include a proper summary with these sections:
     - **Summary**: One-line description of what the PR does.
     - **Changes**: Bullet list of all files/directories created or modified.
     - **Acceptance Criteria**: Checklist of all acceptance criteria from the task doc with `[x]` marks.
     - **Source**: Link back to the task doc file path.
+    - **Closing reference**: End the body with `Closes #<issue-number>` to link the PR to the existing GitHub issue and trigger auto-close on merge.
     
     Write the PR body to a temporary file before creating the PR. Delete it after the PR is merged.
     
