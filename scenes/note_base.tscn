@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/core/note_base.gd" id="1_6wd3e"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_48yxd"]
+size = Vector2(40, 40)
+
+[node name="NoteBase" type="Node2D" unique_id=1258373981]
+script = ExtResource("1_6wd3e")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=2136171962]
+shape = SubResource("RectangleShape2D_48yxd")
