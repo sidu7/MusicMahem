@@ -196,3 +196,23 @@ Prepend it at the start of any session:
 ```powershell
 $env:Path += ";C:\Program Files\GitHub CLI"
 ```
+
+---
+
+### 5.8 Human Approval Gates
+
+**Always consult the user before performing any of the following actions.** Do not proceed until the user explicitly approves.
+
+| Action | Where it happens |
+|--------|-----------------|
+| **Create a Git branch** | Section 5.4, step 2 |
+| **Create a GitHub Issue** | Section 5.4, step 1 (via `gh issue create`) or Section 5.6, step 1 |
+| **Create a Pull Request** | Section 5.4, step 6 |
+| **Merge a Pull Request** | Section 5.4, step 7 |
+
+**Consultation process:**
+1. Present a summary of what you plan to do (e.g., branch name, issue title/labels, PR title/body).
+2. Wait for the user's explicit approval (`yes`, `approved`, etc.).
+3. If approved, proceed with the action. If not, follow the user's direction.
+
+This applies to both feature tasks (Section 5.4) and bug fixes (Section 5.6).
