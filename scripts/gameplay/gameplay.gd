@@ -30,9 +30,6 @@ var _song_start_tick: int = 0
 var _active_notes: Array[Node2D] = []
 var _processed_indices: PackedInt32Array = PackedInt32Array()
 
-var _score: int = 0
-var _combo: int = 0
-
 var _note_pool: PackedScene
 var _note_scene_path: String = "res://scenes/note_base.tscn"
 
@@ -100,8 +97,7 @@ func start_game() -> void:
 	_song_start_tick = Time.get_ticks_msec()
 	_active_notes.clear()
 	_processed_indices.clear()
-	_score = 0
-	_combo = 0
+	ScoringSystem.reset()
 	print("[Gameplay] Game started.")
 
 
@@ -121,7 +117,7 @@ func finish_game() -> void:
 	"""Transition to finished state."""
 	_game_state = GameState.FINISHED
 	set_process(false)
-	print("[Gameplay] Finished. Score: %d  Combo: %d" % [_score, _combo])
+	print("[Gameplay] Finished. Score: %d  Combo: %d  Max Combo: %d  Accuracy: %.2f" % [ScoringSystem.score, ScoringSystem.combo, ScoringSystem.max_combo, ScoringSystem.get_accuracy()])
 
 
 # --- Main loop ---
@@ -224,24 +220,38 @@ func _is_game_finished() -> bool:
 func _on_note_hit(note_idx: int) -> void:
 	if note_idx not in _processed_indices:
 		_processed_indices.append(note_idx)
-	_combo += 1
-	var points: int = _calculate_score_points(note_idx)
-	_score += points
-	score_changed.emit(_score)
-	combo_changed.emit(_combo)
+	# Delegate scoring to ScoringSystem with quality based on timing.
+	var hit_quality: String = _determine_hit_quality(note_idx)
+	if hit_quality == "perfect":
+		ScoringSystem.perfect_hit()
+	else:
+		ScoringSystem.good_hit()
+	# Forward signals from ScoringSystem.
+	score_changed.emit(ScoringSystem.score)
+	combo_changed.emit(ScoringSystem.combo)
 
 
 func _on_note_miss(note_idx: int) -> void:
 	if note_idx not in _processed_indices:
 		_processed_indices.append(note_idx)
-	_combo = 0
-	score_changed.emit(_score)
-	combo_changed.emit(_combo)
+	ScoringSystem.miss()
+	# Forward signals from ScoringSystem.
+	score_changed.emit(ScoringSystem.score)
+	combo_changed.emit(ScoringSystem.combo)
 
 
-func _calculate_score_points(_note_idx: int) -> int:
-	"""Simple scoring: 100 points per hit."""
-	return 100
+## Determine hit quality based on how close the note is to the hit zone center.
+## Returns "perfect" if within 20px, "good" otherwise.
+func _determine_hit_quality(note_idx: int) -> String:
+	if note_idx >= _active_notes.size():
+		return "good"
+	var note: Node2D = _active_notes[note_idx]
+	if not is_instance_valid(note):
+		return "good"
+	var distance: float = abs(note.position.x - hit_zone_x)
+	if distance <= 20.0:
+		return "perfect"
+	return "good"
 
 
 # --- Public API ---
