@@ -2,6 +2,19 @@
 
 A Taiko-style rhythm game built with **Godot 4.3+** and **GDScript**.
 
+---
+
+> **🤖 Built with AI — Learning Agentic AI Coding & Godot Engine**
+>
+> This entire project is being developed using **AI agents as co-developers** while I learn both **Agentic AI Coding** and the **Godot Engine**.
+>
+> - **Agentic AI Coding** — orchestrating AI agents to plan, design, write, and review code collaboratively. Every module in `docs/` was co-created through iterative conversation with an AI agent.
+> - **Godot Engine** — Godot is an open-source, lightweight game engine that uses a node-based scene system and GDScript (a Python-like language) for game logic. Through this project, I'm learning how to structure scenes, work with signals, handle audio and physics, and build interactive UIs in Godot 4.3+.
+>
+> This project serves as both a portfolio piece and a hands-on learning journey into how AI agents can augment the software development process — and how a beginner can pick up a professional game engine alongside it.
+>
+> If you're curious about the workflow, architecture decisions, or how AI agents fit into game development, feel free to explore the docs!
+
 ## 🎮 How It Works
 
 1. **Upload** any music file (MP3, OGG, WAV, FLAC).
@@ -79,12 +92,4 @@ Phase 6: Cat-themed anime aesthetic — cat face drum, paw-print notes, kawaii U
 
 **Total estimated timeline: 6–9 weeks**
 
----
 
-> **⚡ Built with AI — Learning Agentic AI Coding**
->
-> This entire project is being developed using **AI agents as co-developers**. I'm learning **Agentic AI Coding** — the practice of orchestrating AI agents to plan, design, write, and review code collaboratively.
->
-> Every module documented in `docs/` was co-created through iterative conversation with an AI agent. This project serves as both a portfolio piece and a hands-on learning journey into how AI agents can augment the software development process.
->
-> If you're curious about the workflow, architecture decisions, or how AI agents fit into game development, feel free to explore the docs!
