@@ -1,0 +1,4 @@
+﻿ALL TESTS PASSED
+Scene loading: OK
+Script loading: OK
+Node structure: OK
