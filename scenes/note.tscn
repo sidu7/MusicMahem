@@ -1,7 +1,0 @@
-[gd_scene format=3]
-
-[node name="Note" type="Node2D" unique_id=1883400830]
-
-[node name="NoteVisual" type="ColorRect" parent="." unique_id=986684584]
-offset_right = 32.0
-offset_bottom = 32.0
