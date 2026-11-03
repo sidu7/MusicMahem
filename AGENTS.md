@@ -48,3 +48,37 @@
   2. Parse Errors: If the engine reports script compilation errors or unknown identifiers, read the stderr backtrace, inspect the offending lines, and resolve them immediately.
   3. Project Test Run: When creating game logic, invoke the MCP `run_project` tool for a brief execution run to ensure no null references or missing scene roots trigger a crash on launch.
 - Error Handling: If an MCP tool returns an error code or stack trace, treat the traceback as ground-truth engine diagnostics and patch the code before requesting user review.
+
+---
+
+## 5. GitHub Workflow & Task Management
+
+### Issue Mapping
+- Each `docs/<phase-folder>/task-NN-<slug>.md` has a corresponding GitHub Issue.
+- Issues are labeled with the phase tag (`phase-1` … `phase-6`) and category (`core`, `gameplay`, `audio`, `ui`, `polish`, `bug`).
+- Issues are assigned to milestones matching their phase (6 milestones total).
+
+### Per-Task Branching Strategy
+- **Never commit directly to `main`.** Always work on a feature branch.
+- Branch naming convention: `feature/pN-taskM-short-title`
+  - Example: `feature/p1-task1-project-structure`
+  - Example: `feature/p3-task2-auto-chart`
+- Branch off the latest `main` before starting any task.
+
+### Per-Task Implementation Cycle
+1. **Open the issue** — read the task doc referenced in the issue body.
+2. **Branch**: `git checkout main && git pull origin main && git checkout -b feature/pN-taskM-title`
+3. **Implement** — follow AGENTS.md sections 2–4 (scene architecture, GDScript idioms, verification loop).
+4. **Self-test** — run Godot headless syntax check and a brief test run.
+5. **Commit**: `git add . && git commit -m "feat: brief description"` (use conventional commits format).
+6. **Push & PR**: `git push origin feature/pN-taskM-title && gh pr create --title "feat: brief description" --body "Closes #<issue-number>" --label phase-N`
+   - The PR template (`.github/pull_request_template.md`) provides a review checklist.
+7. **Merge** — squash-merge to `main` after the PR is approved or self-merged.
+8. **Cleanup**: `git checkout main && git branch -d feature/pN-taskM-title`
+
+### `gh` CLI PATH (Windows)
+`gh` is installed at `C:\Program Files\GitHub CLI\gh.exe` but may not be on PATH.
+Prepend it at the start of any session:
+```powershell
+$env:Path += ";C:\Program Files\GitHub CLI"
+```
