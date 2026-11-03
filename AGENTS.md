@@ -147,7 +147,15 @@ Follow this cycle for every task:
    git push origin feature/pN-taskM-short-title
    gh pr create --title "feat: brief description" --body "Closes #<issue-number>" --label phase-N
    ```
-   The PR auto-populates the review checklist from `.github/pull_request_template.md`.
+   The PR body must include a proper summary with these sections:
+    - **Summary**: One-line description of what the PR does.
+    - **Changes**: Bullet list of all files/directories created or modified.
+    - **Acceptance Criteria**: Checklist of all acceptance criteria from the task doc with `[x]` marks.
+    - **Source**: Link back to the task doc file path.
+    
+    Write the PR body to a temporary file before creating the PR. Delete it after the PR is merged.
+    
+    The PR auto-populates the review checklist from `.github/pull_request_template.md`.
 7. **Squash-merge** to `main` after confirming all acceptance criteria are met.
 8. **Cleanup**:
    ```powershell
