@@ -203,21 +203,11 @@ func _handle_missed_notes() -> void:
 
 
 func _evaluate_hits() -> void:
+	# Clean up dead notes and track processed indices.
 	var idx: int = 0
 	for note in _active_notes:
-		if not is_instance_valid(note):
-			idx += 1
-			continue
-		var hit_val: bool = note.get("is_hit") as bool
-		var miss_val: bool = note.get("is_missed") as bool
-		if hit_val or miss_val:
-			idx += 1
-			continue
-		var pos_x: float = note.position.x
-		if pos_x >= hit_zone_x - hit_window_range and pos_x <= hit_zone_x + hit_window_range:
-			var input_side: String = _get_input_side()
-			if input_side != "":
-				note.callp("hit", input_side)
+		if is_instance_valid(note):
+			if note.get("is_hit") as bool or note.get("is_missed") as bool:
 				if idx not in _processed_indices:
 					_processed_indices.append(idx)
 		idx += 1
@@ -254,37 +244,24 @@ func _calculate_score_points(_note_idx: int) -> int:
 	return 100
 
 
-# --- Input ---
+# --- Public API ---
 
+## Handle Escape key for pause toggle.
+## D / K keys are handled by InputManager via _unhandled_input.
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed:
-		if event.keycode == KEY_ESCAPE:
-			pause_game()
-			return
-
-		var input_side: String = _get_input_side_from_key(event)
-		if input_side != "":
-			_try_hit_note(input_side)
+	if event is InputEventKey and event.keycode == KEY_ESCAPE and event.pressed:
+		pause_game()
 
 
-func _get_input_side() -> String:
-	var side: String = ""
-	if Input.is_action_just_pressed("left_action"):
-		side = "left"
-	if Input.is_action_just_pressed("right_action"):
-		side = "right"
-	return side
+## Get the list of currently active (not yet hit/missed) notes.
+## Called by InputManager to query notes for hit evaluation.
+func get_active_notes() -> Array[Node2D]:
+	return _active_notes
 
 
-func _get_input_side_from_key(event: InputEvent) -> String:
-	if event.keycode == KEY_D or event.keycode == 4194319:
-		return "left"
-	if event.keycode == KEY_K or event.keycode == 4194321:
-		return "right"
-	return ""
-
-
-func _try_hit_note(side: String) -> void:
+## Evaluate a hit for the given side.
+## Called by InputManager when the player presses D or K.
+func evaluate_hit(side: String) -> void:
 	for note in _active_notes:
 		if not is_instance_valid(note):
 			continue
