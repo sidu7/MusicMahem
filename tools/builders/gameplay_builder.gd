@@ -35,6 +35,16 @@ func _build_gameplay_scene() -> void:
 	root.add_child(note_container)
 	note_container.owner = root
 
+	# HUD CanvasLayer.
+	var hud := Node.new()
+	hud.name = "HUD"
+	var hud_scene := preload("res://scenes/hud.tscn")
+	if hud_scene != null:
+		var hud_instance := hud_scene.instantiate()
+		if hud_instance != null:
+			root.add_child(hud_instance)
+			hud_instance.owner = root
+
 	# Pack and save.
 	var packed := PackedScene.new()
 	var result := packed.pack(root)
