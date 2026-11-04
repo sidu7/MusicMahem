@@ -1,0 +1,5 @@
+[gd_scene format=3]
+
+[node name="Judgment" type="CanvasLayer" unique_id=39120089]
+
+[node name="JudgmentLabel" type="Label" parent="." unique_id=378885996]
