@@ -5,8 +5,15 @@
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_48yxd"]
 size = Vector2(40, 40)
 
-[node name="NoteBase" type="Node2D" unique_id=1258373981]
+[node name="NoteBase" type="Node2D" unique_id=928921591]
 script = ExtResource("1_6wd3e")
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=2136171962]
+[node name="Body" type="ColorRect" parent="." unique_id=964817476]
+offset_left = -20.0
+offset_top = -20.0
+offset_right = 20.0
+offset_bottom = 20.0
+color = Color(0.9, 0.2, 0.2, 1)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1756427178]
 shape = SubResource("RectangleShape2D_48yxd")

@@ -1,26 +1,79 @@
 [gd_scene format=3]
 
-[ext_resource type="PackedScene" path="res://scenes/drum.tscn" id="1_7biu0"]
+[ext_resource type="Script" path="res://scripts/gameplay/gameplay.gd" id="5_29990"]
+[ext_resource type="PackedScene" path="res://scenes/drum.tscn" id="1_ct7aa"]
+[ext_resource type="Script" path="res://scripts/ui/drum_visual.gd" id="2_ocj2s"]
+[ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="3_din8e"]
+[ext_resource type="PackedScene" path="res://scenes/judgment.tscn" id="4_4bh5q"]
 
-[node name="Gameplay" type="Node2D" unique_id=2035479022]
+[node name="Gameplay" type="Node2D" unique_id=500981316]
 
-[node name="Background" type="ColorRect" parent="." unique_id=1158644980]
+script = ExtResource("5_29990")
+[node name="Background" type="ColorRect" parent="." unique_id=562637737]
 offset_right = 1280.0
 offset_bottom = 720.0
 color = Color(0.101960786, 0.101960786, 0.18039216, 1)
 
-[node name="NoteContainer" type="Node2D" parent="." unique_id=493087855]
+[node name="LaneContainer" type="Node2D" parent="." unique_id=1053660294]
 
-[node name="HitZoneMarker" type="Marker2D" parent="." unique_id=1898945976]
-position = Vector2(640, 0)
+[node name="LaneBackground" type="ColorRect" parent="LaneContainer" unique_id=524168646]
+offset_left = 300.0
+offset_top = 320.0
+offset_right = 1100.0
+offset_bottom = 400.0
+color = Color(0.05, 0.05, 0.1, 0.85)
 
-[node name="HitZoneVisual" type="ColorRect" parent="." unique_id=421753137]
-offset_left = 638.0
-offset_right = 642.0
-offset_bottom = 720.0
-color = Color(1, 1, 1, 0.4)
+[node name="LaneTopBorder" type="ColorRect" parent="LaneContainer" unique_id=966158518]
+offset_left = 300.0
+offset_top = 319.0
+offset_right = 1100.0
+offset_bottom = 321.0
+color = Color(0.4, 0.4, 0.5, 0.7)
 
-[node name="Drum" type="Node2D" parent="." unique_id=938123973 instance=ExtResource("1_7biu0")]
-position = Vector2(640, 360)
+[node name="LaneBottomBorder" type="ColorRect" parent="LaneContainer" unique_id=652162180]
+offset_left = 300.0
+offset_top = 399.0
+offset_right = 1100.0
+offset_bottom = 401.0
+color = Color(0.4, 0.4, 0.5, 0.7)
 
-[node name="UILayer" type="CanvasLayer" parent="." unique_id=1271820146]
+[node name="LaneLeftBorder" type="ColorRect" parent="LaneContainer" unique_id=329021073]
+offset_left = 299.0
+offset_top = 320.0
+offset_right = 301.0
+offset_bottom = 400.0
+color = Color(0.5, 0.5, 0.6, 0.5)
+
+[node name="LaneRightBorder" type="ColorRect" parent="LaneContainer" unique_id=277756649]
+offset_left = 1099.0
+offset_top = 320.0
+offset_right = 1101.0
+offset_bottom = 400.0
+color = Color(0.5, 0.5, 0.6, 0.5)
+
+[node name="CaptureWindow" type="Node2D" parent="." unique_id=1652821638]
+
+[node name="CaptureFrame" type="ColorRect" parent="CaptureWindow" unique_id=1334539967]
+offset_left = 260.0
+offset_top = 290.0
+offset_right = 300.0
+offset_bottom = 430.0
+
+[node name="CaptureInner" type="ColorRect" parent="CaptureWindow" unique_id=2095297750]
+offset_left = 264.0
+offset_top = 294.0
+offset_right = 296.0
+offset_bottom = 426.0
+color = Color(0.05, 0.05, 0.1, 0.85)
+
+[node name="NoteContainer" type="Node2D" parent="." unique_id=218175304]
+
+[node name="Drum" type="Node2D" parent="." unique_id=474760690 instance=ExtResource("1_ct7aa")]
+position = Vector2(280, 360)
+script = ExtResource("2_ocj2s")
+
+[node name="UILayer" type="CanvasLayer" parent="." unique_id=1540935710]
+
+[node name="HUD" type="CanvasLayer" parent="UILayer" unique_id=957910997 instance=ExtResource("3_din8e")]
+
+[node name="Judgment" type="CanvasLayer" parent="UILayer" unique_id=646591820 instance=ExtResource("4_4bh5q")]
