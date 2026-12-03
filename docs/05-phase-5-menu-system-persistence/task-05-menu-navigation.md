@@ -1,38 +1,83 @@
 # Task 5 — Menu Navigation
 
-## Summary
-Wire up navigation between all menus — ensure seamless transitions between main menu, song browser, gameplay, rank screen, settings, upload wizard, and beatmap editor.
+> **Phase:** Phase 5 — Menu System & Persistence  
+> **Status:** ⬜ TODO  
+> **Issue:** #89  
+> **Branch:** `feature/p5-task5-menu-navigation`  
+> **Depends on:** Tasks 1–4  
+> **Blocks:** Tasks 6, 7
 
-## Description
-This task connects all the individual menu scenes into a coherent flow. Each screen knows how to get to the next and previous screens, with consistent back-button behavior.
+## Goal
+
+Wire every scene into one coherent flow with `GameSession` carrying the selected chart and results, and no dead ends.
+
+## Non-goals
+
+- No custom navigation stack.
+- No transitions/animations; Task 8.
+
+## Preconditions
+
+- All menu scenes exist.
+- `GameSession` autoload is registered (added in Phase 3).
+
+## Files and Contracts
+
+- `scripts/core/game_session.gd` — add navigation fields and helpers.
+- `scripts/ui/*.gd` — Back/Continue handlers.
+- `project.godot` — autoload order.
+
+Public API / data shape:
+
+~~~
+extends Node
+
+var selected_beatmap: Beatmap = null
+var pending_beatmap: Beatmap = null
+var last_results: Dictionary = {}
+var last_beatmap_key: String = ""
+var return_scene: String = "res://scenes/main_menu.tscn"
+var editor_snap_enabled: bool = true
+
+func consume_pending() -> Beatmap
+func clear_pending() -> void
+func go_to(path: String) -> void
+func go_back() -> void
+~~~
+
+## Implementation Steps
+
+1. Add the fields above to `GameSession`; register it in `project.godot` before `SaveManager`.
+2. `go_to(path)` calls `get_tree().change_scene_to_file(path)` and records the current scene in `return_scene`.
+3. `go_back()` returns to `return_scene` if it exists, otherwise the main menu.
+4. Every screen except Main Menu has a Back button wired to `go_back()` or an explicit parent path.
+5. Gameplay reads `GameSession.selected_beatmap`; if null, fall back to a built-in test chart and log a warning.
+6. Rank screen Back → song browser.
+7. Upload wizard completion → editor; editor Back → song browser.
+8. Settings Back → previous screen.
+9. Pause menu Quit → song browser, and always unpauses before changing scenes.
 
 ## Acceptance Criteria
-- [ ] Main Menu → Play → Song Browser.
-- [ ] Main Menu → Upload → Upload Wizard → (optional) Beatmap Editor → Song Browser.
-- [ ] Song Browser → Select Song → Gameplay → Rank Screen → Song Browser.
-- [ ] Main Menu → Settings → Main Menu.
-- [ ] Every screen has a "Back" button (except main menu).
-- [ ] Gameplay can be exited to main menu via pause menu.
-- [ ] Beatmap editor save → returns to Song Browser.
-- [ ] No navigation dead-ends or circular loops.
 
-## Implementation Notes
-Use `SceneTree.change_scene_to_file()` for full scene switches.
-For passing data between scenes (e.g., selected beatmap), use a shared singleton or global variable:
-```gdscript
-# In song browser:
-Global.selected_beatmap = current_beatmap
-get_tree().change_scene_to_file("res://scenes/gameplay.tscn")
+- [ ] Main Menu → Browser → Gameplay → Rank → Browser works.
+- [ ] Upload → Editor → Browser → Gameplay works.
+- [ ] Every screen except Main Menu has a working Back path.
+- [ ] No transition leaves `get_tree().paused == true`.
+- [ ] Missing `selected_beatmap` does not crash gameplay.
 
-# In gameplay.gd:
-var chart: Array = Global.selected_beatmap.notes
-```
-Consider creating a `NavigationManager` singleton for complex navigation logic.
-Back buttons always use `get_tree().change_scene_to_file("res://scenes/main_menu.tscn")` or pop from a navigation stack.
+## Verification
 
-## Dependencies
-- Phase 5: Task 1 (Main Menu)
-- Phase 5: Task 2 (Song Browser)
-- Phase 5: Task 3 (Settings)
-- Phase 3: Task 3 (Upload Wizard)
-- Phase 4: Task 1 (Beatmap Editor)
+~~~
+godot --headless --path . --check-only -s res://scripts/core/game_session.gd
+godot --headless --path . --quit-after 300
+~~~
+
+## Pitfalls
+
+- Do not keep a stack of scene paths; one `return_scene` is enough for this game.
+- Do not change scenes while paused without setting `paused = false` first.
+- Do not rely on autoload initialization order; `SaveManager` may be ready after `GameSession`.
+
+## Handoff
+
+Tasks 6 and 7 add score display and pause on top of this flow.

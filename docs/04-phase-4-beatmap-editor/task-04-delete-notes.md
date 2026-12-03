@@ -1,32 +1,76 @@
 # Task 4 — Delete Notes
 
-## Summary
-Implement note deletion — allow users to remove notes by clicking on them or selecting them and pressing a key.
+> **Phase:** Phase 4 — Beatmap Editor  
+> **Status:** ⬜ TODO  
+> **Issue:** #80  
+> **Branch:** `feature/p4-task4-delete-notes`  
+> **Depends on:** Tasks 1–2  
+> **Blocks:** Task 8
 
-## Description
-Users should be able to remove notes they don't want in the chart. This can be done by clicking a note on the timeline (if the playhead is near) or by selecting a note and pressing Delete.
+## Goal
+
+Select a note by clicking it and delete it with Delete/Backspace or the Delete button, with undo.
+
+## Non-goals
+
+- No multi-select.
+- No drag-delete.
+
+## Preconditions
+
+- Timeline emits `note_clicked(index)`.
+- Editor has `push_undo()`.
+
+## Files and Contracts
+
+- `scripts/ui/beatmap_editor.gd` — selection and delete.
+- `scripts/ui/timeline_control.gd` — hit-testing and selected highlight.
+
+Public API / data shape:
+
+~~~
+var selected_index: int = -1
+
+func delete_note(index: int) -> bool:
+    if beatmap == null or index < 0 or index >= beatmap.notes.size():
+        return false
+    push_undo()
+    beatmap.notes.remove_at(index)
+    selected_index = -1
+    timeline.set_data(beatmap.notes, beats_ms, beatmap.duration_ms())
+    beatmap_changed.emit()
+    return true
+~~~
+
+## Implementation Steps
+
+1. In `timeline_control.gd`, on a left click, compute the note `Rect2` for each visible note and emit `note_clicked(index)` for the first hit.
+2. Keep a `selected_index` in the editor; pass it to the timeline with `timeline.selected_index = selected_index`.
+3. Draw the selected note with a white outline.
+4. Handle `Delete` and `Backspace` in `_unhandled_input` and call `delete_note(selected_index)`.
+5. Wire `DeleteButton` to the same call.
+6. Clicking empty space clears the selection.
+7. After deletion, refresh the timeline and clear the selection.
 
 ## Acceptance Criteria
-- [ ] Clicking a note marker on the timeline selects it (highlighted state).
-- [ ] Pressing 'Delete' or 'Backspace' key removes the selected note.
-- [ ] Clicking on empty space deselects any selected note.
-- [ ] Removed note is taken out of the beatmap's note array.
-- [ ] Timeline updates to reflect the change.
-- [ ] Undo support: Ctrl+Z restores the last deleted note.
-- [ ] No crash when trying to delete the only note in the chart.
 
-## Implementation Notes
-- Find clicked note by checking mouse position against note rectangle bounds in `_gui_input()`.
-- Selection state: `selected_note_index: int = -1` (-1 means no selection).
-- Delete: `beatmap.notes.remove_at(selected_note_index)`, then `selected_note_index = -1`.
-- Use `UndoRedo` resource for undo/redo:
-  ```gdscript
-  undo_redo.create_action("Delete Note")
-  undo_redo.add_undo_method(self, "_restore_note", index, note_data)
-  undo_redo.add_do_method(self, "_remove_note", index)
-  undo_redo.commit_action()
-  ```
-- Draw selected note with a white border or brighter color.
+- [ ] Clicking a note selects it and draws an outline.
+- [ ] Delete/Backspace and the button remove the selected note.
+- [ ] Deleting with no selection does nothing and does not crash.
+- [ ] Undo restores the deleted note at the same index and time.
 
-## Dependencies
-- Phase 4: Task 2 (Timeline Control)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/ui/beatmap_editor.gd
+godot --headless --path . --quit-after 180
+~~~
+
+## Pitfalls
+
+- Do not use `mouse_entered` for hit-testing; compute a `Rect2` from the note time.
+- Do not keep `selected_index` after a sort; re-resolve or clear it.
+
+## Handoff
+
+Task 8 saves the remaining notes.

@@ -1,36 +1,89 @@
 # Task 9 — Android Touch Input
 
-## Summary
-Add touch input support for Android — tap the left and right zones of the drum to hit notes on mobile devices.
+> **Phase:** Phase 6 — Cat Theme & Polish  
+> **Status:** ⬜ TODO  
+> **Issue:** #101  
+> **Branch:** `feature/p6-task9-android-touch`  
+> **Depends on:** Phase 1 Task 4, Task 1  
+> **Blocks:** Task 10
 
-## Description
-On Android, the D and K keyboard keys are replaced with touch zones: tapping the left half of the drum area registers a LEFT hit, and tapping the right half registers a RIGHT hit. The hit zones should be generous enough for comfortable mobile play.
+## Goal
+
+Route screen touches to left/right hits with multi-touch support and no artificial delay.
+
+## Non-goals
+
+- No gesture recognition.
+- No on-screen button widgets; the drum halves are the hit zones.
+
+## Preconditions
+
+- `InputManager.request_hit(side)` works.
+- Viewport is 1280×720 with `canvas_items` stretch.
+
+## Files and Contracts
+
+- `scripts/core/input_manager.gd` — touch handling.
+- `project.godot` — `input_devices/pointing/emulate_touch_from_mouse=true` for desktop testing.
+
+Public API / data shape:
+
+~~~
+var touch_enabled: bool = true
+var _touch_side_by_index: Dictionary = {}
+
+func _handle_touch(event: InputEventScreenTouch) -> void:
+    if not touch_enabled:
+        return
+    if event.pressed:
+        var side: String = "left" if event.position.x < 640.0 else "right"
+        if _touch_side_by_index.has(event.index):
+            return
+        _touch_side_by_index[event.index] = side
+        request_hit(side)
+    else:
+        if not _touch_side_by_index.has(event.index):
+            return
+        var side: String = _touch_side_by_index[event.index]
+        _touch_side_by_index.erase(event.index)
+        if side == "left":
+            left_released.emit()
+        else:
+            right_released.emit()
+~~~
+
+## Implementation Steps
+
+1. In `_unhandled_input`, handle `InputEventScreenTouch` before keyboard checks.
+2. Use the viewport width, not a hardcoded 640, in production: `get_viewport().get_visible_rect().size.x * 0.5`.
+3. Track each finger by `event.index`; do not use a single `_touch_active` flag.
+4. On press, call `request_hit(side)` immediately; do not wait for a release or a timer.
+5. On release, emit the matching released signal and clear the index.
+6. Ignore `InputEventScreenDrag`.
+7. Enable `emulate_touch_from_mouse` for desktop testing; document how to disable it for release.
+8. Ensure two simultaneous touches (one per side) each produce one hit.
 
 ## Acceptance Criteria
-- [ ] Touching the left half of the screen triggers the LEFT hit action.
-- [ ] Touching the right half of the screen triggers the RIGHT hit action.
-- [ ] Touch detection works on multi-touch (simultaneous left + right = double note).
-- [ ] Touch zones visually highlight on press (brief glow effect on drum halves).
-- [ ] No accidental touches during normal gameplay (minimum touch duration: 50ms).
-- [ ] Touch input is automatically enabled on Android builds, keyboard on desktop.
-- [ ] Touch input can be toggled in settings (for testing on desktop).
 
-## Implementation Notes
-- Detect touch in `_input(event: InputEvent)`:
-  ```gdscript
-  if event is InputEventScreenTouch:
-      var screen_width := get_viewport_rect().size.x
-      if event.position.x < screen_width / 2:
-          input_manager.emit_left_pressed()
-      else:
-          input_manager.emit_right_pressed()
-  ```
-- Use `OS.has_feature("editor")` to detect desktop vs Android.
-- Visual touch feedback: modify drum half `modulate` on touch press, restore on release.
-- Touch zone sensitivity: allow a small margin (10%) overlap near the center.
-- Test on an actual Android device for responsiveness and accuracy.
-- Consider adding on-screen virtual drum pads as an alternative input mode.
+- [ ] Tapping the left half hits left; the right half hits right.
+- [ ] Two-finger doubles hit both sides.
+- [ ] No 50 ms delay or press-and-hold requirement.
+- [ ] Releasing one finger does not affect the other.
+- [ ] Desktop mouse emulation works when enabled.
 
-## Dependencies
-- Phase 2: Task 2 (Side-Aware Input Manager)
-- Phase 6: Task 1 (Cat Drum Art)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/core/input_manager.gd
+godot --headless --path . --quit-after 180
+~~~
+
+## Pitfalls
+
+- Do not use `event.position` without accounting for stretch; use the viewport rect.
+- Do not debounce by time; debounce by touch index.
+- Do not handle touch in both `_input` and `_unhandled_input`.
+
+## Handoff
+
+Task 10 verifies touch in the Android build.

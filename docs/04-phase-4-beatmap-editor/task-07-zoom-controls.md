@@ -1,31 +1,73 @@
 # Task 7 — Zoom Controls
 
-## Summary
-Add zoom controls for the timeline to allow users to view notes at different granularities.
+> **Phase:** Phase 4 — Beatmap Editor  
+> **Status:** ⬜ TODO  
+> **Issue:** #83  
+> **Branch:** `feature/p4-task7-zoom-controls`  
+> **Depends on:** Task 2  
+> **Blocks:** Task 8
 
-## Description
-Users need to zoom in for fine-tuning individual notes and zoom out for getting an overview of the chart. Zoom changes the pixel-to-millisecond ratio on the timeline.
+## Goal
+
+Add zoom in/out buttons and mouse-wheel zoom with a visible percentage and stable cursor time.
+
+## Non-goals
+
+- No vertical zoom.
+- No zoom presets.
+
+## Preconditions
+
+- Timeline has `set_zoom(new_px_per_ms, anchor_x)`.
+
+## Files and Contracts
+
+- `scripts/ui/beatmap_editor.gd` — zoom buttons and label.
+- `scripts/ui/timeline_control.gd` — wheel handling.
+
+Public API / data shape:
+
+~~~
+const ZOOM_MIN: float = 0.01
+const ZOOM_MAX: float = 2.0
+const ZOOM_STEP: float = 1.5
+
+func zoom_by(factor: float, anchor_x: float = -1.0) -> void:
+    if anchor_x < 0.0:
+        anchor_x = timeline.size.x * 0.5
+    timeline.set_zoom(clampf(timeline.px_per_ms * factor, ZOOM_MIN, ZOOM_MAX), anchor_x)
+    _update_zoom_label()
+~~~
+
+## Implementation Steps
+
+1. Wire `ZoomInButton` to `zoom_by(ZOOM_STEP)` and `ZoomOutButton` to `zoom_by(1.0 / ZOOM_STEP)`.
+2. Handle `MOUSE_BUTTON_WHEEL_UP`/`DOWN` in the timeline and call `set_zoom` around the cursor.
+3. Display `%d%%` in `ZoomLabel`, where 100% is the default `0.1 px/ms`.
+4. Clamp `px_per_ms` to `0.01..2.0`.
+5. After zooming, clamp `scroll_ms` and redraw.
+6. Keep the playhead visible: if it is off-screen after zoom, scroll to center it.
 
 ## Acceptance Criteria
-- [ ] Zoom in / out buttons (+ and -) in the transport bar.
-- [ ] Mouse scroll wheel zooms in/out centered on the cursor position.
-- [ ] Zoom range: 0.5x to 10x (or equivalent pixel-per-millisecond range).
-- [ ] Zooming adjusts the scroll offset to keep the cursor's time position stable.
-- [ ] Current zoom level displayed as a percentage label (e.g., "200%").
-- [ ] Notes remain readable at all zoom levels (minimum note width of 4px).
-- [ ] Zoom does not affect audio playback speed.
 
-## Implementation Notes
-- Zoom level stored as `zoom_level: float = 1.0` (1.0 = 100%).
-- Pixel-to-ms ratio: `px_per_ms = base_px_per_ms * zoom_level`.
-- Scroll offset correction on zoom:
-  ```gdscript
-  var mouse_time: float = ((mouse_x - scroll_offset) / visible_width) * total_duration_ms
-  scroll_offset = mouse_x - (mouse_time / total_duration_ms) * visible_width / zoom_level
-  ```
-- Use `HScrollBar` for smooth scrolling, or implement manual scroll offset tracking.
-- Reset zoom button: zoom back to 100%.
-- Clamp zoom level: `zoom_level = clamp(zoom_level, 0.5, 10.0)`.
+- [ ] Buttons and wheel change the zoom smoothly.
+- [ ] Zoom is clamped to 10%–2000% of the default scale.
+- [ ] The time under the cursor stays stable during wheel zoom.
+- [ ] The label matches the current scale.
+- [ ] No note position jumps when zooming.
 
-## Dependencies
-- Phase 4: Task 2 (Timeline Control)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/ui/beatmap_editor.gd
+godot --headless --path . --quit-after 180
+~~~
+
+## Pitfalls
+
+- Do not multiply `scroll_ms` by the zoom factor; recompute it from the anchor time.
+- Do not zoom around `0` when the mouse is over the timeline; use the event x.
+
+## Handoff
+
+Task 8 saves the chart; zoom is view-only and is not persisted.

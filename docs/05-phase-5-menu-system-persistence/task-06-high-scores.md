@@ -1,33 +1,74 @@
-# Task 6 — High Score Comparison & Display
+# Task 6 — High Scores
 
-## Summary
-Implement high score comparison logic and display in the song browser — show best scores and track new high score achievements.
+> **Phase:** Phase 5 — Menu System & Persistence  
+> **Status:** ⬜ TODO  
+> **Issue:** #90  
+> **Branch:** `feature/p5-task6-high-scores`  
+> **Depends on:** Tasks 2, 4, 5  
+> **Blocks:** Phase 6
 
-## Description
-When the player finishes a song, if their score beats the previous best for that beatmap, it's displayed as a "New High Score!" on the rank screen. The song browser shows each song's best score and combo.
+## Goal
+
+Compare each run against the stored best, show `NEW HIGH SCORE!`, and display best scores in the browser.
+
+## Non-goals
+
+- No online leaderboards.
+- No per-section score graphs.
+
+## Preconditions
+
+- `SaveManager.submit_score()` exists.
+- Rank screen accepts `is_new_high_score`.
+
+## Files and Contracts
+
+- `scripts/gameplay/gameplay.gd` — submit results on finish.
+- `scripts/ui/rank_screen.gd` — new-record label.
+- `scripts/ui/song_browser.gd` — best score display.
+
+Public API / data shape:
+
+~~~
+# Gameplay.finish_game()
+var results: Dictionary = ScoringSystem.get_results()
+var key: String = SaveManager.beatmap_key(beatmap)
+var is_new_best: bool = SaveManager.submit_score(key, results)
+GameSession.last_results = results
+GameSession.last_beatmap_key = key
+rank_screen.show_results(results, is_new_best)
+~~~
+
+## Implementation Steps
+
+1. On song finish, compute the beatmap key and call `SaveManager.submit_score()` exactly once.
+2. Pass the returned boolean to `show_results(results, is_new_high_score)`.
+3. Rank screen shows a gold `NEW HIGH SCORE!` label only when true, and `Best: <score>` otherwise.
+4. Song browser reads `SaveManager.get_best_score(key)` for each row; missing score shows `—`.
+5. Never submit a score for a run that was aborted from the pause menu.
+6. Do not resubmit if the rank screen is reopened.
 
 ## Acceptance Criteria
-- [ ] After gameplay, rank screen checks if the new score > stored best score.
-- [ ] If it's a new high score: display "NEW HIGH SCORE!" banner in gold.
-- [ ] If not: display "Best: {previous_best_score}" below the score.
-- [ ] Song browser shows best score on each beatmap entry.
-- [ ] Best score includes: score, combo, accuracy, and date achieved.
-- [ ] Tied high scores (equal to best) are not flagged as "new."
-- [ ] High score data persists across game sessions.
 
-## Implementation Notes
-- Comparison in rank screen:
-  ```gdscript
-  var best: Dictionary = SaveManager.get_best_score(beatmap_slug)
-  if score > best.score:
-      SaveManager.save_score(beatmap_slug, score, combo, accuracy)
-      show_new_high_score_banner()
-  ```
-- Song browser reads best scores via `SaveManager.get_best_score()`.
-- Format date: `Time.get_datetime_string_from_system()` or store as timestamp.
-- Consider adding a "Leaderboard" column placeholder for future online features.
+- [ ] A higher score updates the stored best and shows the new-record label.
+- [ ] A lower score leaves the stored best and does not show the label.
+- [ ] The browser shows the updated best after returning from a run.
+- [ ] Aborted runs do not save a score.
+- [ ] Reopening the rank screen does not double-submit.
 
-## Dependencies
-- Phase 5: Task 2 (Song Browser)
-- Phase 5: Task 4 (Save Manager)
-- Phase 2: Task 6 (Rank Screen)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/ui/rank_screen.gd
+godot --headless --path . --quit-after 300
+~~~
+
+## Pitfalls
+
+- Do not compare floats for equality; compare integer scores.
+- Do not save on every judgment; save once at finish.
+- Do not use the chart title as the key; use `<id>_<difficulty>`.
+
+## Handoff
+
+Phase 6 adds SFX and art but keeps the same score flow.

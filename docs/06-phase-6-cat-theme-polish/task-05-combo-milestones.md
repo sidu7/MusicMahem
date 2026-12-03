@@ -1,34 +1,84 @@
-# Task 5 — Combo Milestone Animations
+# Task 5 — Combo Milestones
 
-## Summary
-Animate special effects at combo milestones (10, 25, 50, 100) — a cat character jumps or strikes a pose.
+> **Phase:** Phase 6 — Cat Theme & Polish  
+> **Status:** ⬜ TODO  
+> **Issue:** #97  
+> **Branch:** `feature/p6-task5-combo-milestones`  
+> **Depends on:** Tasks 1, 4, Phase 2 Task 5  
+> **Blocks:** Task 11
 
-## Description
-When the player reaches certain combo milestones, a small cat character appears and performs an animation (jump, spin, or pose). This rewards sustained rhythm play and adds personality to the HUD.
+## Goal
+
+Celebrate combo milestones 10/25/50/100/200 with a one-shot cat jump and milestone text, once per song.
+
+## Non-goals
+
+- No new gameplay scoring.
+- No persistent unlocks.
+
+## Preconditions
+
+- HUD receives `ScoringSystem.combo_changed`.
+- A `combo_cat.tscn` can be instanced under `UILayer`.
+
+## Files and Contracts
+
+- `scenes/combo_cat.tscn` — procedural cat, hidden by default.
+- `scripts/ui/combo_cat.gd` — jump animation.
+- `scripts/ui/hud.gd` — milestone detection and reset.
+- `scripts/gameplay/gameplay.gd` — call `hud.reset_for_new_song()` on start.
+
+Public API / data shape:
+
+~~~
+extends Node2D
+
+func play_jump() -> void:
+    visible = true
+    modulate.a = 1.0
+    position.y = _base_y
+    var tween: Tween = create_tween()
+    tween.set_parallel(true)
+    tween.tween_property(self, "position:y", _base_y - 60.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    tween.tween_property(self, "rotation", 0.2, 0.18)
+    tween.chain().tween_property(self, "position:y", _base_y, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+    tween.parallel().tween_property(self, "rotation", 0.0, 0.22)
+    tween.chain().tween_property(self, "modulate:a", 0.0, 0.2)
+    tween.chain().tween_callback(func() -> void: visible = false)
+~~~
+
+## Implementation Steps
+
+1. Build `combo_cat.tscn` with a `Node2D` root and `combo_cat.gd`; draw a simple cat head with `_draw()` (ears, eyes, mouth).
+2. Instance it under `UILayer` in the gameplay builder, anchored near the combo label.
+3. In `hud.gd`, define `const MILESTONES: Array[int] = [10, 25, 50, 100, 200]` and a `_reached_milestones: Dictionary`.
+4. On `combo_changed`, if the new combo is in `MILESTONES` and not yet recorded, record it, call `combo_cat.play_jump()`, and flash the combo label gold.
+5. Do not trigger twice for the same milestone in one song.
+6. `reset_for_new_song()` clears `_reached_milestones`, hides the cat, and resets the label color.
+7. Gameplay calls `hud.reset_for_new_song()` in `start_game()` after `ScoringSystem.reset()`.
 
 ## Acceptance Criteria
-- [ ] A small cat character appears near the combo label at milestones: 10, 25, 50, 100, 200.
-- [ ] Cat animation: jumps up, waves, or strikes a pose (3-second duration).
-- [ ] Each milestone has a unique animation (or at least a variation).
-- [ ] Cat disappears after the animation completes.
-- [ ] Milestone text appears briefly: "10 COMBO!", "25 COMBO!", etc.
-- [ ] Milestone text uses the stylized font from Task 4.
-- [ ] Milestones only trigger once per song (reaching 50 doesn't re-trigger at 100).
 
-## Implementation Notes
-- Cat character: a simple `Node2D` with shape-based cat art (ears, body, tail).
-- Use an `AnimatedSprite2D` if sprite sheets are available, otherwise shape-based animation.
-- Position: above or beside the combo label in the HUD `CanvasLayer`.
-- Animation via `Tween`:
-  ```gdscript
-  var tween := tween.create_tween()
-  tween.tween_property(cat, "position", Vector2(target_x, y - 50), 0.3)
-  tween.tween_property(cat, "position", Vector2(target_x, y), 0.3)
-  tween.tween_property(cat, "modulate:a", 0.0, 0.5)  # fade out
-  ```
-- Track milestone threshold: `last_milestone = 0`, check on combo change.
-- Milestone text: spawn a temporary `Label` that fades out after 1.5s.
+- [ ] Milestones trigger exactly once each per song.
+- [ ] The cat jumps and fades without leaving the HUD shifted.
+- [ ] No jump on a miss or on a non-milestone combo.
+- [ ] A new song re-enables all milestones.
+- [ ] Rapid hits do not stack jump tweens.
 
-## Dependencies
-- Phase 2: Task 5 (Combo Animations)
-- Phase 6: Task 4 (Stylized Judgment)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/ui/combo_cat.gd
+godot --headless --path . --check-only -s res://scripts/ui/hud.gd
+godot --headless --path . --quit-after 300
+~~~
+
+## Pitfalls
+
+- Do not reset milestones on every combo change; only on song start.
+- Do not use `position.y` on a Control; the cat is a `Node2D` under `UILayer`.
+- Kill the previous tween before starting a new jump.
+
+## Handoff
+
+Task 11 verifies milestones during a 5-minute run.

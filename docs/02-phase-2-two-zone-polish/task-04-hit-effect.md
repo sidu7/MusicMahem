@@ -1,27 +1,70 @@
-# Task 4 — Hit Effect (Expanding Circle)
+# Task 4 — Hit Effect (Expanding Ring)
 
-## Summary
-Implement `hit_effect.gd` — a visual expanding circle effect that appears at the hit zone on a successful note hit.
+> **Phase:** Phase 2 — Two-Zone Polish  
+> **Status:** ⬜ TODO  
+> **Issue:** #65  
+> **Branch:** `feature/p2-task4-hit-effect`  
+> **Depends on:** Tasks 1–3  
+> **Blocks:** Phase 6 Task 3
 
-## Description
-When a note is hit, a ring/circle expands outward from the hit point and fades away. This provides a satisfying visual "ripple" effect that reinforces the timing of the hit.
+## Goal
+
+Spawn a short expanding ring at the hit zone on every successful hit.
+
+## Non-goals
+
+- No particles; Phase 6.
+
+## Preconditions
+
+- `Effects` node exists in the gameplay scene.
+- Drum/hit zone is at `(280, 360)`.
+
+## Files and Contracts
+
+- `scenes/hit_effect.tscn` — root `Node2D` with `hit_effect.gd`.
+- `scripts/gameplay/hit_effect.gd`.
+
+Public API / data shape:
+
+~~~
+extends Node2D
+
+@export var start_radius: float = 8.0
+@export var end_radius: float = 60.0
+@export var duration: float = 0.4
+
+func setup(side: String) -> void
+func _draw() -> void
+~~~
+
+## Implementation Steps
+
+1. Create `hit_effect.gd` with `_draw()` drawing a ring (`draw_arc`) at `start_radius`.
+2. `setup(side)` sets the color: red for left, blue for right.
+3. On `_ready()`, tween a `radius` property from start to end and `modulate.a` from 1 to 0 over `duration`.
+4. On tween finish, `queue_free()`.
+5. In gameplay, on `hit_emitted(note)`, instantiate the scene under `Effects` at `GameConstants.HIT_ZONE_POSITION`, call `setup(note.side)`.
 
 ## Acceptance Criteria
-- [ ] `hit_effect.gd` is a `Node2D` scene that can be instantiated at the hit zone position.
-- [ ] On instantiation, a circle appears and expands outward (scale 0 → 2.0).
-- [ ] Circle fades out (opacity 1.0 → 0.0) over ~0.4s as it expands.
-- [ ] LEFT hits produce a red expanding circle; RIGHT hits produce blue.
-- [ ] Effect auto-destroys (`queue_free()`) after animation completes.
-- [ ] Triggered when `note.hit()` is called (connect via signal or direct call).
 
-## Implementation Notes
-- Use a `ColorRect` or `Sprite2D` as the expanding circle body.
-- Use `Tween` for simultaneous scale + opacity animation.
-- Create as a `PackedScene` for efficient instantiation.
-- Position at the hit zone center (drum position).
-- Circle radius at full expansion: ~60 pixels.
-- Can be a child of the `NoteContainer` or a dedicated `Effects` node.
+- [ ] A ring expands and fades on each hit.
+- [ ] Left is red; right is blue.
+- [ ] Effect frees itself; no node leak after 100 hits.
+- [ ] Effect appears at the hit zone, not at the note's current position.
 
-## Dependencies
-- Task 1 (Project Structure — from Phase 1)
-- Task 1 (Left/Right Note Types — Phase 2)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/gameplay/hit_effect.gd
+godot --headless --path . --quit-after 300
+~~~
+
+## Pitfalls
+
+- Do not forget `queue_free()`; effects accumulate.
+- Do not use a `ColorRect` if you need a ring; `draw_arc` is simpler.
+
+## Handoff
+
+Phase 6 Task 3 replaces the ring with sparkles but keeps the spawn point/color contract.

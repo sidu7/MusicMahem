@@ -1,42 +1,83 @@
-# Task 7 — Hit SFX (Left/Right Hits & Chimes)
+# Task 7 — Hit SFX
 
-## Summary
-Add sound effects for left hits, right hits, and judgment outcomes to enhance the auditory feedback during gameplay.
+> **Phase:** Phase 6 — Cat Theme & Polish  
+> **Status:** ⬜ TODO  
+> **Issue:** #99  
+> **Branch:** `feature/p6-task7-hit-sfx`  
+> **Depends on:** Phase 5, Phase 1 Task 10  
+> **Blocks:** Task 8
 
-## Description
-In addition to the music, the game plays short sound effects when notes are hit: a distinct "dong" for LEFT, a distinct "don" for RIGHT, a chime for Perfect, and a dull thud for Miss. These SFX layer over the music for satisfying feedback.
+## Goal
+
+Play short left/right hit sounds and Perfect/Good/Miss chimes on the `SFX` bus with independent volume.
+
+## Non-goals
+
+- No external copyrighted SFX.
+- No positional audio.
+
+## Preconditions
+
+- `AudioManager` has an `SFX` bus and a `play_sfx()` path.
+- `assets/sfx/` exists.
+
+## Files and Contracts
+
+- `tools/generate_placeholder_sfx.gd` — synthesize WAV files.
+- `assets/sfx/hit_left.wav`, `hit_right.wav`, `perfect.wav`, `good.wav`, `miss.wav`.
+- `scripts/core/audio_manager.gd` — name-based SFX playback with cache.
+- `scripts/gameplay/gameplay.gd` — trigger SFX.
+
+Public API / data shape:
+
+~~~
+# AudioManager
+const SFX_DIR: String = "res://assets/sfx/"
+var _sfx_cache: Dictionary = {}
+
+func play_sfx_by_name(sfx_name: String, volume_db: float = 0.0, pitch_scale: float = 1.0) -> void:
+    if not _sfx_cache.has(sfx_name):
+        var path: String = SFX_DIR + sfx_name + ".wav"
+        if not ResourceLoader.exists(path):
+            push_warning("Missing SFX: " + path)
+            return
+        _sfx_cache[sfx_name] = load(path)
+    play_sfx(_sfx_cache[sfx_name], volume_db, pitch_scale)
+~~~
+
+## Implementation Steps
+
+1. Write `generate_placeholder_sfx.gd` as a `SceneTree` script.
+2. Generate 44.1 kHz, 16-bit, mono WAVs with a short attack and exponential decay: `hit_left` 220 Hz / 80 ms, `hit_right` 330 Hz / 80 ms, `perfect` 880 Hz / 120 ms, `good` 660 Hz / 100 ms, `miss` 110 Hz / 150 ms.
+3. Use `AudioStreamWAV.new()` with `FORMAT_16_BITS`, set `mix_rate`, `stereo = false`, `data`, and call `save_to_wav(path)`.
+4. Run the generator headless and confirm all five files exist.
+5. Add `play_sfx_by_name()` to `AudioManager` with the cache above; route through the `SFX` bus.
+6. In gameplay, play `hit_left`/`hit_right` on a successful hit and `perfect`/`good`/`miss` on judgment.
+7. Respect `SaveManager.get_setting("sfx_volume_db", -6.0)` through the bus volume; do not set per-player volume to 0.
+8. If a file is missing, warn once and continue; never crash.
 
 ## Acceptance Criteria
-- [ ] LEFT hit plays a "dong" SFX (bell-like, lower pitch).
-- [ ] RIGHT hit plays a "don" SFX (bell-like, higher pitch).
-- [ ] Perfect judgment plays a bright chime overlay.
-- [ ] Good judgment plays a softer chime overlay.
-- [ ] Miss plays a dull thud or "whoosh" sound.
-- [ ] SFX volume is independent of music volume (controlled by SFX slider).
-- [ ] SFX are short (<0.3s each) and don't overlap awkwardly.
-- [ ] All SFX files are OGG or WAV format, stored in `assets/sfx/`.
 
-## Implementation Notes
-- Use `AudioStreamPlayer` nodes (one for each SFX type) for overlapping playback:
-  ```gdscript
-  var sfx_left := AudioStreamPlayer.new()
-  sfx_left.stream = preload("res://assets/sfx/hit_left.ogg")
-  add_child(sfx_left)
-  sfx_left.play()
-  ```
-- Pitch variation: slightly randomize playback pitch (+/- 5%) for natural feel.
-- SFX hierarchy in gameplay scene:
-  ```
-  Gameplay
-  └── SFXPlayer
-      ├── SFXLeft (AudioStreamPlayer)
-      ├── SFXRight (AudioStreamPlayer)
-      ├── SFXPerfect (AudioStreamPlayer)
-      ├── SFXGood (AudioStreamPlayer)
-      └── SFXMiss (AudioStreamPlayer)
-  ```
-- Volume control: connect to `SaveManager` settings for SFX volume.
-- Source SFX: free sounds from OpenGameArt.org or similar, or generate with Godot's audio tools.
+- [ ] All five SFX play on hits and judgments.
+- [ ] Left and right sounds are distinguishable.
+- [ ] The SFX bus volume slider changes loudness without affecting music.
+- [ ] Missing files log a warning and do not crash.
+- [ ] No more than one SFX player is leaked per hit.
 
-## Dependencies
-- Phase 5: Task 4 (Save Manager)
+## Verification
+
+~~~
+godot --headless --path . -s res://tools/generate_placeholder_sfx.gd
+godot --headless --path . --check-only -s res://scripts/core/audio_manager.gd
+godot --headless --path . --quit-after 300
+~~~
+
+## Pitfalls
+
+- Do not put SFX on the `Music` bus.
+- Do not call `load()` on a missing path; check `ResourceLoader.exists()`.
+- Do not create a new `AudioStreamPlayer` per frame; `play_sfx()` must free it on `finished`.
+
+## Handoff
+
+Task 8 adds cat-specific sounds through the same API.
