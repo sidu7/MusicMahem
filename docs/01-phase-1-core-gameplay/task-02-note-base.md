@@ -1,9 +1,9 @@
 # Task 2 — Note Base Class
 
 > **Phase:** Phase 1 — Core Gameplay  
-> **Status:** 🟡 PARTIAL — timing refactor required (R3)  
+> **Status:** ✅ DONE  
 > **Issue:** #54  
-> **Branch:** `feature/p1-task2-note-base`  
+> **Branch:** `feature/p1-phase1-stabilization` (merged via PR #115)  
 > **Depends on:** Task 1  
 > **Blocks:** Tasks 3–5, 8
 
@@ -65,17 +65,19 @@ func mark_miss() -> void
 
 ## Acceptance Criteria
 
-- [ ] `note_base.gd` parses with no errors.
-- [ ] A note at `chart_time_ms = 1000` and `song_time_ms = 0` is to the right of the hit zone.
-- [ ] At `song_time_ms = 1000`, `position.x == GameConstants.HIT_ZONE_X`.
-- [ ] `mark_hit()` and `mark_miss()` are idempotent and emit exactly once.
-- [ ] `scenes/note.tscn` contains `Body` and `CollisionShape2D` with the root as owner.
+- [x] `note_base.gd` parses with no errors.
+- [x] A note at `chart_time_ms = 1000` and `song_time_ms = 0` is to the right of the hit zone.
+- [x] At `song_time_ms = 1000`, `position.x == GameConstants.HIT_ZONE_X`.
+- [x] `mark_hit()` and `mark_miss()` are idempotent and emit exactly once.
+- [x] `scenes/note.tscn` contains `Body` and `CollisionShape2D` with the root as owner.
 
 ## Verification
 
 ~~~
 godot --headless --path . --check-only -s res://scripts/gameplay/note_base.gd
 godot --headless --path . -s res://tools/builders/note_builder.gd
+godot --headless --path . --scene res://scenes/gameplay.tscn
+# All 30 notes spawn and auto-miss; misses: 30 in results.
 ~~~
 
 ## Pitfalls

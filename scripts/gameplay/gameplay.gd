@@ -3,6 +3,9 @@ extends Node2D
 ## runs the game loop using the song clock, and handles hit evaluation.
 ##
 ## The song clock (AudioManager.get_elapsed_ms()) is the sole timing source.
+
+const _GameConstants = preload("res://scripts/core/game_constants.gd")
+const _NoteBase = preload("res://scripts/core/note_base.gd")
 ## Note positions are computed from chart time, never accumulated with delta.
 
 
@@ -20,8 +23,9 @@ enum GameState { PLAYING, PAUSED, FINISHED }
 
 var _game_state: GameState = GameState.PLAYING
 var _song_start_ms: float = 0.0
+var _local_elapsed_ms: float = 0.0
 
-var _active_notes: Array[NoteBase] = []
+var _active_notes: Array[_NoteBase] = []
 var _processed_indices: PackedInt32Array = PackedInt32Array()
 var _spawned_indices: PackedInt32Array = PackedInt32Array()
 var _note_to_index: Dictionary = {}
@@ -33,20 +37,21 @@ var _note_scene_path: String = "res://scenes/note_base.tscn"
 # --- Hardcoded test chart ---
 
 var _chart: Array[Dictionary] = [
+	# Sparse section — every ~167ms (about 360 BPM feel)
 	{"time": 1250,  "side": "left"},
-	{"time": 2500,  "side": "right"},
-	{"time": 3750,  "side": "left"},
-	{"time": 5000,  "side": "right"},
-	{"time": 6250,  "side": "left"},
-	{"time": 7500,  "side": "right"},
-	{"time": 8750,  "side": "left"},
-	{"time": 10000, "side": "right"},
-	# Syncopated pattern
+	{"time": 1417,  "side": "right"},
+	{"time": 1583,  "side": "left"},
+	{"time": 1750,  "side": "right"},
+	{"time": 1917,  "side": "left"},
+	{"time": 2083,  "side": "right"},
+	{"time": 2250,  "side": "left"},
+	{"time": 2417,  "side": "right"},
+	# Syncopated pattern — 500ms gaps
 	{"time": 11250, "side": "left"},
 	{"time": 11750, "side": "right"},
 	{"time": 12250, "side": "left"},
 	{"time": 12750, "side": "right"},
-	# Fast run
+	# Fast run — 150ms gaps
 	{"time": 14000, "side": "left"},
 	{"time": 14150, "side": "right"},
 	{"time": 14300, "side": "left"},
@@ -54,17 +59,18 @@ var _chart: Array[Dictionary] = [
 	{"time": 14600, "side": "left"},
 	{"time": 14750, "side": "right"},
 	{"time": 15000, "side": "left"},
+	# Closing section — 250ms gaps
 	{"time": 15500, "side": "right"},
-	{"time": 16000, "side": "left"},
+	{"time": 15750, "side": "left"},
+	{"time": 16000, "side": "right"},
+	{"time": 16250, "side": "left"},
 	{"time": 16500, "side": "right"},
-	{"time": 17000, "side": "left"},
+	{"time": 16750, "side": "left"},
+	{"time": 17000, "side": "right"},
+	{"time": 17250, "side": "left"},
 	{"time": 17500, "side": "right"},
-	{"time": 18000, "side": "left"},
-	{"time": 18500, "side": "right"},
-	{"time": 19000, "side": "left"},
-	{"time": 19500, "side": "right"},
-	{"time": 20000, "side": "left"},
-	{"time": 20500, "side": "right"},
+	{"time": 17750, "side": "left"},
+	{"time": 18000, "side": "right"},
 ]
 
 
@@ -84,6 +90,8 @@ func _ready() -> void:
 	# Auto-start the game loop.
 	if _game_state == GameState.PLAYING:
 		start_game()
+	
+	print("[Gameplay] _ready: chart_size=%d spawned=%d" % [_chart.size(), _spawned_indices.size()])
 
 
 func get_game_state() -> GameState:
@@ -94,6 +102,7 @@ func start_game() -> void:
 	"""Begin a gameplay session."""
 	_game_state = GameState.PLAYING
 	_song_start_ms = 0.0
+	_local_elapsed_ms = 0.0
 	_active_notes.clear()
 	_processed_indices.clear()
 	_spawned_indices.clear()
@@ -123,6 +132,13 @@ func finish_game() -> void:
 	_game_state = GameState.FINISHED
 	set_process(false)
 	print("[Gameplay] Game finished. Results: %s" % ScoringSystem.get_results())
+	# Auto-exit headless test after game finishes.
+	var t: Timer = Timer.new()
+	add_child(t)
+	t.wait_time = 0.5
+	t.one_shot = true
+	t.timeout.connect(func(): get_tree().quit(0))
+	t.start()
 
 
 # --- Main loop ---
@@ -132,7 +148,17 @@ func _process(delta: float) -> void:
 		return
 
 	# Song clock is the sole clock (Bug #2 fix).
-	var song_time_ms: float = AudioManager.get_elapsed_ms()
+	# Fallback: in headless mode delta may be 0; enforce a minimum for the clock.
+	var effective_delta: float = delta
+	if effective_delta < 1.0 / 60.0:
+		effective_delta = 1.0 / 60.0
+
+	var song_time_ms: float
+	if AudioManager.is_playing:
+		song_time_ms = AudioManager.get_elapsed_ms()
+	else:
+		_local_elapsed_ms += effective_delta * 1000.0
+		song_time_ms = _local_elapsed_ms
 
 	# Spawn notes based on chart timing.
 	_spawn_notes(song_time_ms)
@@ -160,7 +186,7 @@ func _spawn_notes(song_time_ms: float) -> void:
 			idx += 1
 			continue
 		var beat_time_ms: float = entry["time"] as float
-		var travel_time_ms: float = (GameConstants.NOTE_SPAWN_X - GameConstants.HIT_ZONE_X) / GameConstants.NOTE_SPEED * 1000.0
+		var travel_time_ms: float = (_GameConstants.NOTE_SPAWN_X - _GameConstants.HIT_ZONE_X) / _GameConstants.NOTE_SPEED * 1000.0
 		var spawn_time_ms: float = beat_time_ms - travel_time_ms
 		if song_time_ms >= spawn_time_ms:
 			_spawn_note(entry, idx)
@@ -173,17 +199,17 @@ func _spawn_note(entry: Dictionary, idx: int) -> void:
 		printerr("[Gameplay] Note pool is null, cannot spawn.")
 		return
 
-	var note: NoteBase = _note_pool.instantiate() as NoteBase
+	var note: _NoteBase = _note_pool.instantiate() as _NoteBase
 	if note == null:
 		printerr("[Gameplay] Failed to instantiate note scene.")
 		return
 
 	# Configure note via setup() — the contract method.
 	var note_side: String = entry["side"] as String
-	note.setup(note_side, float(entry["time"]), GameConstants.NOTE_SPEED)
+	note.setup(note_side, float(entry["time"]), _GameConstants.NOTE_SPEED)
 
 	# Color notes by side: left=red, right=blue.
-	var body: Node2D = note.get_node_or_null("Body")
+	var body: ColorRect = note.get_node_or_null("Body")
 	if body != null:
 		if note_side == "left":
 			body.color = Color(0.90, 0.20, 0.20, 1.0)
@@ -196,12 +222,12 @@ func _spawn_note(entry: Dictionary, idx: int) -> void:
 
 	# Add to scene and track.
 	note_container.add_child(note)
-	note.position.x = GameConstants.NOTE_SPAWN_X
-	note.position.y = GameConstants.NOTE_LANE_Y
+	note.position.x = _GameConstants.NOTE_SPAWN_X
+	note.position.y = _GameConstants.NOTE_LANE_Y
 
-	print("[Gameplay] Spawned note idx=%d side=%s chart_time=%dms" % [
-		idx, note_side, entry["time"]
-	])
+	# print("[Gameplay] Spawned note idx=%d side=%s chart_time=%dms" % [
+	# 	idx, note_side, entry["time"]
+	# ])
 	_active_notes.append(note)
 	_note_to_index[note] = idx
 
@@ -223,13 +249,13 @@ func _evaluate_auto_misses(song_time_ms: float) -> void:
 	for note in _active_notes:
 		if is_instance_valid(note) and not note.is_hit and not note.is_missed:
 			var delta: float = note.timing_delta_ms(song_time_ms)
-			if delta < -GameConstants.MISS_WINDOW_MS:
+			if delta < -_GameConstants.MISS_WINDOW_MS:
 				note.mark_miss()
 
 
 ## Prune inactive notes from _active_notes (Bug #9 fix).
 func _prune_inactive_notes() -> void:
-	var active: Array[NoteBase] = []
+	var active: Array[_NoteBase] = []
 	for note in _active_notes:
 		if is_instance_valid(note) and not note.is_hit and not note.is_missed:
 			active.append(note)
@@ -246,7 +272,7 @@ func _is_game_finished() -> bool:
 
 # --- Scoring ---
 
-func _on_note_hit(note: NoteBase) -> void:
+func _on_note_hit(note: _NoteBase) -> void:
 	var idx: int = _note_to_index.get(note, -1)
 	if idx >= 0 and idx not in _processed_indices:
 		_processed_indices.append(idx)
@@ -254,10 +280,11 @@ func _on_note_hit(note: NoteBase) -> void:
 	combo_changed.emit(ScoringSystem.combo)
 
 
-func _on_note_miss(note: NoteBase) -> void:
+func _on_note_miss(note: _NoteBase) -> void:
 	var idx: int = _note_to_index.get(note, -1)
 	if idx >= 0 and idx not in _processed_indices:
 		_processed_indices.append(idx)
+		ScoringSystem.miss()
 	score_changed.emit(ScoringSystem.score)
 	combo_changed.emit(ScoringSystem.combo)
 
@@ -271,7 +298,7 @@ func _input(event: InputEvent) -> void:
 
 
 ## Get the list of currently active (not yet hit/missed) notes.
-func get_active_notes() -> Array[NoteBase]:
+func get_active_notes() -> Array[_NoteBase]:
 	return _active_notes
 
 
@@ -282,7 +309,7 @@ func evaluate_hit(side: String) -> void:
 		return
 
 	var song_time_ms: float = AudioManager.get_elapsed_ms()
-	var best_note: NoteBase = null
+	var best_note: _NoteBase = null
 	var best_delta: float = INF
 
 	for note in _active_notes:
@@ -297,9 +324,9 @@ func evaluate_hit(side: String) -> void:
 			best_delta = delta
 			best_note = note
 
-	if best_note != null and best_delta <= GameConstants.GOOD_WINDOW_MS:
+	if best_note != null and best_delta <= _GameConstants.GOOD_WINDOW_MS:
 		# Determine quality.
-		if best_delta <= GameConstants.PERFECT_WINDOW_MS:
+		if best_delta <= _GameConstants.PERFECT_WINDOW_MS:
 			best_note.mark_hit()
 			ScoringSystem.perfect_hit()
 		else:

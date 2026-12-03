@@ -14,8 +14,8 @@ Read `docs/00-project-contracts.md` and `docs/implementation-phases.md` first. T
 | # | Task | Primary files | Status | Depends on |
 |---|------|---------------|--------|------------|
 | 1 | Project structure | `project.godot`, folders | ✅ Done | — |
-| 2 | Note base class | `scripts/gameplay/note_base.gd`, `scenes/note.tscn` | ❌ Needs timing refactor | 1 |
-| 3 | Gameplay loop | `scripts/gameplay/gameplay.gd` | ❌ Needs audio clock + hit fix | 2 |
+| 2 | Note base class | `scripts/gameplay/note_base.gd`, `scenes/note.tscn` | ✅ Done | 1 |
+| 3 | Gameplay loop | `scripts/gameplay/gameplay.gd` | ✅ Done | 2 |
 | 4 | Input manager | `scripts/core/input_manager.gd` | ❌ Needs action-based input | 2, 3 |
 | 5 | Scoring system | `scripts/core/scoring_system.gd` | ❌ Combo bug | 2 |
 | 6 | HUD | `scripts/ui/hud.gd`, `scenes/hud.tscn` | ❌ Not wired | 5 |

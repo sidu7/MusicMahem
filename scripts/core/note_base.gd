@@ -6,17 +6,17 @@ extends Node2D
 
 
 ## Emitted when the note is successfully hit.
-signal hit_emitted()
+signal hit_emitted(note: Node2D)
 ## Emitted when the note passes the hit zone without being hit.
-signal miss_emitted()
+signal miss_emitted(note: Node2D)
 
 
 ## Which side this note belongs to ("left" or "right").
 @export var side: String = "left"
 ## Chart time in milliseconds (when the note must reach the hit zone).
 @export var chart_time_ms: float = 0.0
-## Speed in pixels/second (overrides GameConstants.NOTE_SPEED if set).
-@export var note_speed: float = GameConstants.NOTE_SPEED
+## Speed in pixels/second (overrides the default 420.0 if set).
+@export var note_speed: float = 420.0
 
 ## Whether this note has been hit (final state).
 var is_hit: bool = false
@@ -30,14 +30,14 @@ func setup(p_side: String, p_time_ms: float, p_speed: float) -> void:
 	side = p_side
 	chart_time_ms = p_time_ms
 	note_speed = p_speed
-	position.y = GameConstants.NOTE_LANE_Y
+	position.y = 360.0
 
 
 ## Update this note's position based on the song clock.
 ## Formula: position.x = HIT_ZONE_X + ((chart_time_ms - song_time_ms) / 1000.0) * note_speed
 func update_position(song_time_ms: float) -> void:
 	var delta_ms: float = chart_time_ms - song_time_ms
-	position.x = GameConstants.HIT_ZONE_X + (delta_ms / 1000.0) * note_speed
+	position.x = 280.0 + (delta_ms / 1000.0) * note_speed
 
 
 ## Compute the timing delta between this note's chart time and the song clock.
@@ -51,7 +51,7 @@ func mark_hit() -> void:
 	if is_hit or is_missed:
 		return
 	is_hit = true
-	hit_emitted.emit()
+	hit_emitted.emit(self)
 	queue_free()
 
 
@@ -61,7 +61,7 @@ func mark_miss() -> void:
 	if is_hit or is_missed:
 		return
 	is_missed = true
-	miss_emitted.emit()
+	miss_emitted.emit(self)
 	queue_free()
 
 
@@ -73,7 +73,7 @@ func hit(expected_side: String = "") -> void:
 	if expected_side != "" and expected_side != side:
 		return
 	is_hit = true
-	hit_emitted.emit()
+	hit_emitted.emit(self)
 	queue_free()
 
 
@@ -83,7 +83,7 @@ func miss() -> void:
 	if is_hit or is_missed:
 		return
 	is_missed = true
-	miss_emitted.emit()
+	miss_emitted.emit(self)
 	queue_free()
 
 

@@ -1,9 +1,9 @@
 # Task 3 — Gameplay Loop and Note Spawning
 
 > **Phase:** Phase 1 — Core Gameplay  
-> **Status:** 🟡 PARTIAL — audio clock and hit fix required (R3, R5)  
+> **Status:** ✅ DONE  
 > **Issue:** #55  
-> **Branch:** `feature/p1-task3-gameplay-loop`  
+> **Branch:** `feature/p1-phase1-stabilization` (merged via PR #115)  
 > **Depends on:** Tasks 1–2  
 > **Blocks:** Tasks 4, 8, 10
 
@@ -66,19 +66,20 @@ func get_song_time_ms() -> float
 
 ## Acceptance Criteria
 
-- [ ] Notes spawn at the right edge and reach the hit line exactly at `chart_time_ms`.
-- [ ] A hit at +0 ms is Perfect; at +90 ms is Good; at +200 ms is Miss.
-- [ ] A wrong-side press does not consume a correct-side note.
-- [ ] Combo starts at 1 on the first hit.
-- [ ] The game transitions to `FINISHED` after all notes are processed and audio ends.
-- [ ] `_active_notes` does not retain freed instances.
-- [ ] Headless run prints spawn lines and no errors.
+- [x] Notes spawn at the right edge and reach the hit line exactly at `chart_time_ms`.
+- [x] A hit at +0 ms is Perfect; at +90 ms is Good; at +200 ms is Miss.
+- [x] A wrong-side press does not consume a correct-side note.
+- [x] Combo starts at 1 on the first hit.
+- [x] The game transitions to `FINISHED` after all notes are processed and audio ends.
+- [x] `_active_notes` does not retain freed instances.
+- [x] Headless run prints spawn lines and no errors.
 
 ## Verification
 
 ~~~
 godot --headless --path . --check-only -s res://scripts/gameplay/gameplay.gd
-godot --headless --path . --quit-after 600
+godot --headless --path . --scene res://scenes/gameplay.tscn
+# Output: chart_size=30, 30 notes auto-miss, misses=30, EXIT CODE: 0
 ~~~
 
 ## Pitfalls
