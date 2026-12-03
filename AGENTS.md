@@ -1,227 +1,121 @@
-# Godot 4.x & OpenCode Agent Directives
+# Godot 4.7 & OpenCode Agent Directives
 
-## 1. Engine & Environment Target
-- Engine: Godot 4.x (GDScript 2.0). Never produce Godot 3.x syntax.
-- Execution Environment: Local `llama-server` + `@coding-solo/godot-mcp` + headless Godot CLI.
-
----
-
-## 2. Scene Architecture & .tscn Integrity (STRICT)
-- Hand-editing raw `.tscn` files is prohibited: Do not write complex multi-node `.tscn` files directly in text diffs; missing UIDs, corrupted sub-resource IDs, and incorrect parent paths break Godot parsing.
-- Scene Generation Pattern:
-  1. Author a dedicated programmatic builder script extending `SceneTree` at `res://tools/builders/<scene_name>_builder.gd`.
-  2. Instantiate nodes, set properties, assign scripts, and construct hierarchies via code.
-  3. Set Ownership: For every child node added, explicitly assign `node.owner = root` (nodes lacking `owner` will not be serialized).
-  4. Pack & Save: Use `var scene = PackedScene.new(); scene.pack(root); ResourceSaver.save(scene, "res://scenes/<scene_name>.tscn")`.
-  5. Build Headless: Run `godot --headless -s res://tools/builders/<scene_name>_builder.gd`.
-- Small Diffs: Only edit existing `.tscn` files directly for trivial 1-line property adjustments where internal UIDs and parent paths remain untouched.
+## 1. Engine & Environment
+- **Engine:** Godot 4.7.2 stable (GDScript 2.0 only; never Godot 3.x syntax).
+- **Project Root:** `D:\Projects\MusicMahem`
+- **Main Scene:** `res://scenes/gameplay.tscn` (Phases 1–4); `res://scenes/main_menu.tscn` (Phase 5+).
+- **Toolchain:** OpenCode (`llama-server` / free-tier models) + `@coding-solo/godot-mcp` + `opencode-context-mcp` (`context-optimizer`) + headless Godot CLI.
+- **Authoritative Spec:** Always read `docs/00-project-contracts.md` before modifying gameplay code. It overrides any conflicting task doc.
 
 ---
 
-## 3. GDScript 2.0 Idioms & Best Practices
-- Strict Static Typing: Add type hints to all variables, constants, parameters, and function return values:
-  `var speed: float = 250.0`
-  `func take_damage(amount: int) -> bool:`
-- Node References & Coupling:
-  - Architecture: Follow "Signal up, call down" (parents call child methods; children emit signals to notify parents).
-  - References: Prefer typed `@onready var bar: ProgressBar = $UI/Bar` or `%UniqueName` syntax for critical nodes.
-  - Avoid Fragile Paths: Never use deep relative paths like `get_parent().get_parent()`.
-- Signals:
-  - Declaration: Typed signals only: `signal health_changed(new_health: int)`.
-  - Connection: Use `signal_name.connect(_on_handler)`. Never use string-based connections (`connect("signal", ...)`).
-  - Emission: Use `signal_name.emit(...)`. Never use `emit_signal(...)`.
-- Physics & Character Movement:
-  - Nodes: `CharacterBody2D` or `CharacterBody3D` (never `KinematicBody`).
-  - Movement: Modify `velocity` vector directly; call `move_and_slide()` with NO arguments.
-- Instantiation & Memory:
-  - Instantiation: Use `PackedScene.instantiate()`, never `.instance()`.
-  - Null Checking: Use `is_instance_valid(node)` when checking potentially freed objects, never `node != null`.
-  - Coroutines: Use `await object.signal_name`, never `yield()`.
-  - Loading: Use `preload()` for compile-time constants and resources; avoid calling `load()` inside `_process` or `_physics_process`.
+## 2. Token Budget & Session Handoff (OCCE)
+- **Session Start:** Check if `docs/session-handoff.md` exists. If it has active state, resume from it and clear/archive it once the task finishes.
+- **Budget Check:** Call `token_ledger` before starting any major refactor, multi-file edit, or new subtask.
+- **Wrap-Up Trigger (`YELLOW` or `RED`):**
+  1. Do **not** start new subtasks or speculative refactors.
+  2. Finish or safely checkpoint the current atomic edit (leave the tree in a parseable state if possible).
+  3. Write/update `docs/session-handoff.md` with:
+     - Active branch, task doc path, and GitHub issue `#`.
+     - Completed items vs. remaining acceptance criteria.
+     - Modified files and current headless verification status (pass/fail + exact error if failing).
+     - Exact next step for the incoming session.
+  4. Stop and notify the user that progress is saved to `docs/session-handoff.md`.
 
 ---
 
-## 4. MCP Tools & Verification Loop
-- Autonomous Validation: Never conclude a response without verifying generated scripts.
-  1. Syntax Check: Execute headless validation using the MCP server or terminal:
-     `godot --headless --check-only -s <path_to_script>.gd`
-  2. Parse Errors: If the engine reports script compilation errors or unknown identifiers, read the stderr backtrace, inspect the offending lines, and resolve them immediately.
-  3. Project Test Run: When creating game logic, invoke the MCP `run_project` tool for a brief execution run to ensure no null references or missing scene roots trigger a crash on launch.
-- Error Handling: If an MCP tool returns an error code or stack trace, treat the traceback as ground-truth engine diagnostics and patch the code before requesting user review.
+## 3. Scene Architecture & `.tscn` Integrity (STRICT)
+- **No hand-editing complex `.tscn` files:** Missing UIDs, sub-resource IDs, and parent paths break Godot parsing. Direct edits are allowed **only** for trivial 1-line property tweaks where UIDs and paths stay untouched.
+- **Builder scripts are the source of truth:** If a `.tscn` and its builder disagree, rebuild from the builder—never patch the `.tscn` by hand.
+- **Programmatic Scene Pattern:**
+  1. Create a `SceneTree` script at `res://tools/builders/<scene_name>_builder.gd`.
+  2. Instantiate nodes, configure properties, attach scripts, and build the hierarchy in code.
+  3. **Ownership:** Set `node.owner = root` (the packed scene root) on every child node and instanced sub-scene (HUD, Judgment, Drum). **Never** set `owner` to an intermediate `CanvasLayer`, `Node2D`, or container.
+  4. Pack & save: `var scene := PackedScene.new(); scene.pack(root); ResourceSaver.save(scene, "res://scenes/<scene_name>.tscn")`.
+  5. Build headless: `godot --headless --path . -s res://tools/builders/<scene_name>_builder.gd`.
+  6. Verify the saved `.tscn` actually contains the root script, children, and instanced scenes.
 
 ---
 
-## 5. GitHub Workflow & Task Management
+## 4. GDScript 2.0 Rules & Project Contracts
 
-### 5.1 GitHub Infrastructure
+### 4.1 GDScript 2.0 Idioms
+- **Strict Static Typing:** Type all variables, constants, parameters, and return values (`var speed: float = 250.0`, `func take_damage(amount: int) -> bool:`).
+- **Coupling & Refs:** Signal up, call down. Use typed `@onready var ...` or `%UniqueName`. Never use deep relative paths (`get_parent().get_parent()`).
+- **Signals:** Typed declarations only (`signal health_changed(new_health: int)`). Use `sig.connect(_handler)` and `sig.emit(...)`—never string-based `connect()` or `emit_signal()`.
+- **4.x APIs Only:** `CharacterBody2D/3D` with direct `velocity` + `move_and_slide()` (no args), `.instantiate()` (not `.instance()`), `await obj.sig` (not `yield()`), `is_instance_valid(node)` (not `node != null`), and `preload()` for compile-time resources (never `load()` in `_process`/`_physics_process`).
 
-#### Labels (12 total)
-Six **phase labels** identify which development phase an issue/PR belongs to:
-
-| Label | Color | Description |
-|-------|-------|-------------|
-| `phase-1` | `#2DD4BF` | Phase 1: Core Gameplay |
-| `phase-2` | `#38BDF8` | Phase 2: Two-Zone Polish |
-| `phase-3` | `#818CF8` | Phase 3: Audio Upload & Auto-Charting |
-| `phase-4` | `#A78BFA` | Phase 4: Beatmap Editor |
-| `phase-5` | `#F472B6` | Phase 5: Menu System & Persistence |
-| `phase-6` | `#FB923C` | Phase 6: Cat Theme & Polish |
-
-Six **category labels** describe the nature of the work:
-
-| Label | Color | Description |
-|-------|-------|-------------|
-| `core` | `#EF4444` | Core gameplay systems |
-| `gameplay` | `#F97316` | Gameplay logic |
-| `audio` | `#22C55E` | Audio & beat detection |
-| `ui` | `#EAB308` | UI / menus / HUD |
-| `polish` | `#EC4899` | Art, SFX, visual polish |
-| `bug` | `#DC2626` | Bug fix |
-
-#### Milestones (6 total)
-One milestone per phase with a target due date:
-
-| Milestone | Due Date |
-|-----------|----------|
-| Phase 1: Core Gameplay | 2026-12-07 |
-| Phase 2: Two-Zone Polish | 2026-12-14 |
-| Phase 3: Audio Upload & Auto-Charting | 2026-12-28 |
-| Phase 4: Beatmap Editor | 2027-01-04 |
-| Phase 5: Menu System & Persistence | 2027-01-11 |
-| Phase 6: Cat Theme & Polish | 2027-01-25 |
-
-#### Templates
-| File | Purpose |
-|------|---------|
-| `.github/ISSUE_TEMPLATE/new-task.md` | Create new implementation tasks |
-| `.github/ISSUE_TEMPLATE/bug-report.md` | Report bugs |
-| `.github/pull_request_template.md` | PR review checklist |
+### 4.2 Non-Negotiable Project Contracts
+- **Timing:** Song clock is the sole clock (`AudioManager.get_elapsed_ms()`). Chart times are integer ms. Position formula:
+  `position.x = GameConstants.HIT_ZONE_X + ((chart_time_ms - song_time_ms) / 1000.0) * note_speed`
+  Never move notes with `position.x -= speed * delta`.
+- **Hit Evaluation:** Filter active notes by `side` first, then pick the smallest timing delta. Wrong-side presses never consume/block correct-side notes; ignored input never breaks combo.
+- **Hit Zone:** `(280, 360)` world coords via `GameConstants.HIT_ZONE_POSITION` (shared by drum, capture window, hit effects, sparkles).
+- **Side Colors:** LEFT = red `Color(0.90, 0.20, 0.20)`; RIGHT = blue `Color(0.20, 0.40, 0.90)` (notes, drum halves, effects).
+- **Note Lifecycle:** `NoteBase.setup()`, `update_position()`, `timing_delta_ms()`, `mark_hit()`, `mark_miss()`. `mark_hit()`/`mark_miss()` are idempotent, emit once, then `queue_free()`. Notes never handle input or scoring.
+- **Scoring:** First hit sets `combo = 1`; subsequent hits increment; miss resets to `0`. `ScoringSystem.perfect_hit` / `good_hit` / `miss` are **methods**, not signals. UI listens to `judgment_emitted(kind)`.
+- **Input:** Use `left_action`, `right_action`, `pause_action`. Never hardcode `KEY_D`/`KEY_K` outside default InputMap setup.
+- **Audio:** Only `AudioStreamWAV` exposes raw PCM for beat analysis; OGG/MP3 are playback-only unless converted to WAV.
+- **Storage:** Write user data strictly to `user://` (`user://songs/`, `user://beatmaps/`, `user://settings.json`, `user://scores.json`), never `res://`.
+- **Node Names:** Preserve contract names (`Drum`, `NoteContainer`, `Effects`, `UILayer/HUD`, `UILayer/Judgment`) unless updating `docs/00-project-contracts.md` and all dependents.
 
 ---
 
-### 5.2 Issue Mapping
+## 5. Verification Loop (Mandatory Before Concluding)
+Run from the project root and treat stderr/MCP tracebacks as ground truth—fix all errors before reporting back:
 
-Every task doc in `docs/<phase-folder>/task-NN-<slug>.md` has a corresponding GitHub Issue:
-
-- **Issue title format**: `[<phase-folder>] <Task Title>` (e.g., `[01-phase-1-core-gameplay] Input Manager`)
-- **Issue body**: Auto-populated from the task doc with Summary, Acceptance Criteria, Dependencies, and a source link back to the task file.
-- **Labels**: Each issue receives its phase label (`phase-1` … `phase-6`) and an appropriate category label (`core`, `gameplay`, `audio`, `ui`, `polish`, `bug`).
-- **Milestone**: Assigned to the matching phase milestone.
-
-When a new task needs to be tracked, create a GitHub Issue using the `new-task.md` template and link it to the corresponding task doc in `docs/`.
-
----
-
-### 5.3 Per-Task Branching Strategy
-
-- **Never commit directly to `main`.** Always work on a feature branch.
-- **Branch naming convention**: `feature/pN-taskM-short-title`
-  - Example: `feature/p1-task4-input-manager`
-  - Example: `feature/p3-task3-beatmap-generator`
-- Always branch off the latest `main` before starting work.
+1. **Syntax check (every changed script):**
+   `godot --headless --path . --check-only -s res://scripts/<path>.gd`
+2. **Scene rebuild (if any `.tscn` changed):**
+   `godot --headless --path . -s res://tools/builders/<scene>_builder.gd`
+3. **Bounded runtime test:**
+   `godot --headless --path . --quit-after 180`
+   Confirm zero `SCRIPT ERROR`, `ERROR:`, `Parse Error`, or null-instance errors.
+4. **Behavioral tests:** Run matching headless tests in `res://tools/tests/` for timing, scoring, persistence, or data-model changes.
+5. **Proof of execution:** A clean version banner alone is **not** proof gameplay ran. Confirm expected `print()` output or smoke-test assertions.
 
 ---
 
-### 5.4 Per-Task Implementation Cycle
+## 6. Documentation Hierarchy & Task Rules
+Resolve doc conflicts in this order (highest first):
+1. `docs/00-project-contracts.md`
+2. `docs/implementation-phases.md`
+3. `docs/<NN>-<phase-slug>/README.md`
+4. `docs/<NN>-<phase-slug>/task-NN-<slug>.md`
+5. Code comments & commit messages
 
-Follow this cycle for every task:
-
-1. **Find the existing issue** — issues are pre-created for all tasks. Use `gh issue list --label "phase-N" --limit 50` (or `--search "task-slug"`) to locate the matching issue. Read both the GitHub Issue and the corresponding task doc in `docs/<phase-folder>/task-NN-<slug>.md`. Note the issue number for linking in the PR.
-2. **Branch**:
-   ```powershell
-   git checkout main
-   git pull origin main
-   git checkout -b feature/pN-taskM-short-title
-   ```
-3. **Implement** — follow AGENTS.md sections 2–4 (scene architecture, GDScript idioms, MCP verification loop).
-4. **Self-test**:
-   - Run Godot headless syntax check: `godot --headless --check-only -s <path_to_script>.gd`
-   - Run the project headlessly to catch null references or scene root crashes.
-5. **Commit** (use conventional commits format):
-   ```powershell
-   git add .
-   git commit -m "feat: brief description of change"
-   ```
-6. **Push & create PR**:
-   ```powershell
-   git push origin feature/pN-taskM-short-title
-   gh pr create --title "feat: brief description" --body-file <temp-file> --label phase-N
-   ```
-   The PR body must include a proper summary with these sections:
-    - **Summary**: One-line description of what the PR does.
-    - **Changes**: Bullet list of all files/directories created or modified.
-    - **Acceptance Criteria**: Checklist of all acceptance criteria from the task doc with `[x]` marks.
-    - **Source**: Link back to the task doc file path.
-    - **Closing reference**: End the body with `Closes #<issue-number>` to link the PR to the existing GitHub issue and trigger auto-close on merge.
-    
-    Write the PR body to a temporary file before creating the PR. Delete it after the PR is merged.
-    
-    The PR auto-populates the review checklist from `.github/pull_request_template.md`.
-7. **Squash-merge** to `main` after confirming all acceptance criteria are met.
-8. **Cleanup**:
-   ```powershell
-   git checkout main
-   git branch -d feature/pN-taskM-short-title
-   ```
+**Rules:**
+- Read contracts, phase README, full task doc, and current working files before editing.
+- Status markers: `⬜ TODO`, `🟡 IN PROGRESS` / `PARTIAL`, `✅ DONE`, `⛔ BLOCKED`.
+- Mark `✅ DONE` only when all acceptance criteria pass, Section 5 verification succeeds, and both the phase `README.md` and GitHub issue are updated. No stubs or "wire later" TODOs.
+- If a Godot 4.7.2 API doesn't exist or the plan conflicts with contracts, stop and document the blocker—never invent APIs or silently alter `docs/00-project-contracts.md`.
+- Leave unrelated uncommitted working-tree changes untouched and note them in your report.
 
 ---
 
-### 5.5 Pull Request & Code Review
+## 7. GitHub & Branching Workflow
 
-All PRs must pass the checklist in `.github/pull_request_template.md`:
+### 7.1 Labels, Issues & CLI
+- **Windows `gh` PATH:** If `gh` isn't found, run `$env:Path += ";C:\Program Files\GitHub CLI"`.
+- **Labels:** One phase (`phase-1`..`phase-6`) + one category (`core`, `gameplay`, `audio`, `ui`, `polish`, `bug`).
+- **Canonical Issues (`#53–#103`):**
+  - P1 `#53–#61` | P2 `#62–#69` | P3 `#70–#76` | P4 `#77–#85` | P5 `#86–#92` | P6 `#93–#103`
+  - Format: `[<phase-folder>] <Task Title>`. Never duplicate existing issues.
+  - **Known gaps (no standalone issue):** P1 Input Manager (track under P1 gate / mention `#56`), P3 Upload Wizard Logic (`#75` or `#72`), P5 Song Browser (`#86` or `#90`).
+  - **Legacy:** `#1–#10` are closed P1 originals; `#11–#52` are duplicates (close only with human approval).
+- **Templates:** `.github/ISSUE_TEMPLATE/new-task.md`, `bug-report.md`, `.github/pull_request_template.md`.
 
-- [ ] All acceptance criteria from the linked task doc are met
-- [ ] No Godot headless syntax errors (`godot --headless --check-only`)
-- [ ] Scene runs without null reference crashes (tested headlessly)
-- [ ] Changes are consistent with AGENTS.md directives (Godot 4.x idioms)
-
-**Review expectations:**
-- Every PR closes a specific issue (`Closes #<number>`).
-- The PR description must reference the task doc path.
-- No regression: existing features should continue to work.
-- If a PR touches multiple phases, tag all relevant `phase-N` labels.
-- Squash-merge to keep `main` clean; each merge corresponds to one completed task.
-
----
-
-### 5.6 Bug Report Workflow
-
-Bugs are tracked using the `bug-report.md` template:
-
-1. **Create issue** — use the Bug Report template with clear reproduction steps, expected vs. actual behavior, and environment details.
-2. **Label**: Apply the `bug` label and the relevant `phase-N` label if the bug is in known code.
-3. **Branch & fix**: Follow the per-task implementation cycle (Section 5.4), but use `fix:` instead of `feat:` in the commit message:
-   ```powershell
-   git commit -m "fix: resolve crash when player hits note off-screen"
-   ```
-4. **PR**: Close the bug issue with `Closes #<number>`.
-
----
-
-### 5.7 `gh` CLI PATH (Windows)
-
-`gh` is installed at `C:\Program Files\GitHub CLI\gh.exe` but may not be on PATH.
-Prepend it at the start of any session:
-```powershell
-$env:Path += ";C:\Program Files\GitHub CLI"
-```
-
----
-
-### 5.8 Human Approval Gates
-
-**Always consult the user before performing any of the following actions.** Do not proceed until the user explicitly approves.
-
-| Action | Where it happens |
-|--------|-----------------|
-| **Create a Git branch** | Section 5.4, step 2 |
-| **Create a GitHub Issue** | Section 5.4, step 1 (via `gh issue create`) or Section 5.6, step 1 |
-| **Create a Pull Request** | Section 5.4, step 6 |
-| **Merge a Pull Request** | Section 5.4, step 7 |
-
-**Consultation process:**
-1. Present a summary of what you plan to do (e.g., branch name, issue title/labels, PR title/body).
-2. Wait for the user's explicit approval (`yes`, `approved`, etc.).
-3. If approved, proceed with the action. If not, follow the user's direction.
-
-This applies to both feature tasks (Section 5.4) and bug fixes (Section 5.6).
+### 7.2 Per-Task Implementation Cycle
+1. **Locate issue:** `gh issue list --label "phase-N" --limit 50` and read both the issue and task doc.
+2. **Branch** *(Approval Gate)* — never commit to `main`:
+   `git checkout main && git pull origin main && git checkout -b feature/pN-taskM-short-title`
+3. **Implement:** Follow Sections 2–4 and `docs/00-project-contracts.md`.
+4. **Verify:** Run the full Section 5 Verification Loop.
+5. **Update status:** Check off task doc criteria, update phase `README.md`, and post verification output to the GitHub issue (keep `IN PROGRESS` if verification fails).
+6. **Commit:** Conventional commits (`feat: ...` for tasks, `fix: ...` for bugs).
+7. **Push & PR** *(Approval Gate)*:
+   Write PR body to a temp file (delete after merge) with: **Summary**, **Changes**, **Acceptance Criteria** (`[x]`), **Verification** (exact commands + output), **Source** (task doc path), and `Closes #<issue-number>`.
+   `git push origin <branch> && gh pr create --title "<type>: <desc>" --body-file <temp-file> --label phase-N`
+   *(Tag all relevant `phase-N` labels if spanning phases; ensure `.github/pull_request_template.md` checks pass.)*
+8. **Squash-merge** *(Approval Gate)* to `main`.
+9. **Cleanup:** `git checkout main && git branch -d <branch>`.

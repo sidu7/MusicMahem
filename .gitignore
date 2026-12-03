@@ -2,3 +2,13 @@
 .godot/
 /android/
 /.vs
+
+# OpenCode metadata
+.opencode/
+
+# Python cache
+tools/__pycache__/
+
+# Planning/debug helpers
+tools/_inspect_*.gd
+tools/_plan_*.py
