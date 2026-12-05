@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/core/note_base.gd" id="1_6wd3e"]
+[ext_resource type="Script" path="res://scripts/gameplay/note_base.gd" id="1_6wd3e"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_48yxd"]
 size = Vector2(40, 40)

@@ -22,7 +22,6 @@ extends Node2D
 
 func _draw() -> void:
 	var center: Vector2 = Vector2(0.0, 0.0)
-	var rim_inner: float = drum_radius - rim_thickness
 
 	# --- Drum body (full circle) ---
 	_draw_circle(center, drum_radius, Color.WHITE)

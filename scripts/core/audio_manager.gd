@@ -32,10 +32,21 @@ func _ready() -> void:
 	_elapsed_ms = 0.0
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	# Track elapsed time from the player's stream position.
-	if is_playing and _audio_player.is_playing():
-		_elapsed_ms = _audio_player.get_playback_position() * 1000.0
+	if not is_playing or _audio_player == null:
+		return
+	# Paused: clock freezes at the current position (contract: pause() halts the song clock).
+	if _audio_player.stream_paused:
+		return
+	if _audio_player.is_playing():
+		var pos_ms: float = _audio_player.get_playback_position() * 1000.0
+		if pos_ms > _elapsed_ms:
+			_elapsed_ms = pos_ms
+			return
+	# Position not advancing (headless dummy audio driver, or stream startup):
+	# fall back to delta accumulation so the song clock stays monotonic.
+	_elapsed_ms += delta * 1000.0
 
 
 ## Play a song from the given resource path.
@@ -61,6 +72,34 @@ func stop() -> void:
 	_audio_player.stop()
 	is_playing = false
 	_elapsed_ms = 0.0
+
+
+## Pause playback (song clock freezes at the current position).
+## The player stays "playing" so resume() continues from the same spot.
+func pause() -> void:
+	if _audio_player != null and _audio_player.stream != null:
+		_audio_player.stream_paused = true
+
+
+## Resume playback after pause().
+func resume() -> void:
+	if _audio_player != null:
+		_audio_player.stream_paused = false
+
+
+## Seek to the given position in milliseconds.
+func seek_ms(ms: float) -> void:
+	if _audio_player != null and _audio_player.stream != null:
+		_audio_player.seek(ms / 1000.0)
+		_elapsed_ms = ms
+
+
+## Get the total duration of the loaded song in milliseconds.
+## Returns 0.0 if no song is loaded.
+func get_duration_ms() -> float:
+	if _audio_player != null and _audio_player.stream != null:
+		return _audio_player.stream.get_length() * 1000.0
+	return 0.0
 
 
 ## Stop playback and emit the song_finished signal.

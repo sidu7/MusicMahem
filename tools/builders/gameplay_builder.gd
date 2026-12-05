@@ -120,6 +120,13 @@ func _build_gameplay_scene() -> void:
 	root.add_child(drum_instance)
 	drum_instance.owner = root
 
+	# Effects container (contract: direct child of root, renders above
+	# notes and drum; hit effects are parented here in later phases).
+	var effects := Node2D.new()
+	effects.name = "Effects"
+	root.add_child(effects)
+	effects.owner = root
+
 	# UI CanvasLayer (HUD + Judgment).
 	var ui_layer := CanvasLayer.new()
 	ui_layer.name = "UILayer"

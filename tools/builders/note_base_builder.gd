@@ -18,7 +18,7 @@ func _build_note_base_scene() -> void:
 	# Root node with note_base script.
 	var root := Node2D.new()
 	root.name = "NoteBase"
-	root.set_script(preload("res://scripts/core/note_base.gd"))
+	root.set_script(preload("res://scripts/gameplay/note_base.gd"))
 
 	# Visual body (white note).
 	var body := ColorRect.new()

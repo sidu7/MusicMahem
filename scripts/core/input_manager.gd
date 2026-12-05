@@ -20,8 +20,6 @@ const GameplayScript: Script = preload("res://scripts/gameplay/gameplay.gd")
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
-		var pressed: bool = event.pressed
-
 		if InputMap.has_action("left_action"):
 			if event.is_action_pressed("left_action"):
 				_handle_left_hit()
