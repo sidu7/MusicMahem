@@ -6,6 +6,7 @@ extends Node2D
 
 const _GameConstants = preload("res://scripts/core/game_constants.gd")
 const _NoteBase = preload("res://scripts/gameplay/note_base.gd")
+const _DrumVisual = preload("res://scripts/ui/drum_visual.gd")
 ## Note positions are computed from chart time, never accumulated with delta.
 
 
@@ -77,6 +78,9 @@ var _chart: Array[Dictionary] = [
 # --- Nodes ---
 
 @onready var note_container: Node2D = $NoteContainer
+## Drum visual (drum_visual.gd) — flashes the hit half via flash(side).
+## Null when this script runs detached (e.g. headless hit-eval tests).
+@onready var drum: _DrumVisual = get_node_or_null("Drum") as _DrumVisual
 
 
 # --- Lifecycle ---
@@ -285,6 +289,11 @@ func _on_note_hit(note: _NoteBase) -> void:
 	var idx: int = _note_to_index.get(note, -1)
 	if idx >= 0 and idx not in _processed_indices:
 		_processed_indices.append(idx)
+	# Phase 2 Task 3: flash the drum half matching the hit note's side.
+	# hit_emitted fires exactly once per successful hit (idempotent
+	# mark_hit()), so misses never flash. Null-guarded for detached tests.
+	if drum != null:
+		drum.flash(note.side)
 	score_changed.emit(ScoringSystem.score)
 	combo_changed.emit(ScoringSystem.combo)
 
