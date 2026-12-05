@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools/tests/test_drum_flash.gd" id="1_xtn2j"]
+
+[node name="TestDrumFlash" type="Node" unique_id=1261097850]
+script = ExtResource("1_xtn2j")
