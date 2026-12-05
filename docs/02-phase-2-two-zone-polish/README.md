@@ -1,6 +1,6 @@
 # Phase 2 — Two-Zone Polish
 
-> **Status:** 🟡 In progress. Phase 1 stabilization gate passed 2026-12-05. Task 1 (note visuals) ✅ DONE 2026-12-05; Task 2 (side-aware input verification) ✅ DONE 2026-12-05 (36/36 headless checks, `tools/tests/test_hit_evaluation.tscn`); Task 3 (drum hit animation) ✅ DONE 2026-12-05 (21/21 headless checks, `tools/tests/test_drum_flash.tscn`; 36/36 regression); next: Task 4 (hit effect).
+> **Status:** 🟡 In progress. Phase 1 stabilization gate passed 2026-12-05. Task 1 (note visuals) ✅ DONE 2026-12-05; Task 2 (side-aware input verification) ✅ DONE 2026-12-05 (36/36 headless checks, `tools/tests/test_hit_evaluation.tscn`); Task 3 (drum hit animation) ✅ DONE 2026-12-05 (21/21 headless checks, `tools/tests/test_drum_flash.tscn`; 36/36 regression); Task 4 (hit effect) ✅ DONE 2026-12-05 (20/20 headless checks, `tools/tests/test_hit_effect.tscn`; 36/36 + 21/21 regression); next: Task 5 (combo animation).
 
 Read `docs/00-project-contracts.md`, `docs/implementation-phases.md`, and `docs/01-phase-1-core-gameplay/README.md` first.
 
