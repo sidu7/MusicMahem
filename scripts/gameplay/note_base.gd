@@ -31,6 +31,20 @@ func setup(p_side: String, p_time_ms: float, p_speed: float) -> void:
 	chart_time_ms = p_time_ms
 	note_speed = p_speed
 	position.y = 360.0
+	_apply_side_visual()
+
+
+## Apply the contract side colors to the note body:
+## LEFT = red Color(0.90, 0.20, 0.20), RIGHT = blue Color(0.20, 0.40, 0.90).
+## Single source of truth — the gameplay controller must not set colors itself.
+func _apply_side_visual() -> void:
+	var body: ColorRect = get_node_or_null("Body")
+	if body == null:
+		return
+	if side == "left":
+		body.color = Color(0.90, 0.20, 0.20, 1.0)
+	else:
+		body.color = Color(0.20, 0.40, 0.90, 1.0)
 
 
 ## Update this note's position based on the song clock.

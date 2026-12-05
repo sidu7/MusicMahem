@@ -9,7 +9,7 @@
 | Phase | Code present | Acceptance verified | Status | Gate |
 |-------|--------------|---------------------|--------|------|
 | Phase 1 — Core Gameplay | Yes, all 10 files + stabilization fixes | **Yes** (53/53 validator checks + full headless playthrough) | ✅ Done | **PASSED 2026-12-05** |
-| Phase 2 — Two-Zone Polish | No | No | ⬜ Not started | Unblocked — Phase 1 gate passed |
+| Phase 2 — Two-Zone Polish | No | No | 🟡 In progress (task 1/8 done) | Unblocked — Phase 1 gate passed |
 | Phase 3 — Upload & Auto-Charting | No | No | ⬜ Not started | Blocked by Phase 2 gate |
 | Phase 4 — Beatmap Editor | No | No | ⬜ Not started | Blocked by Phase 3 gate |
 | Phase 5 — Menus & Persistence | No | No | ⬜ Not started | Blocked by Phase 4 gate |
@@ -127,7 +127,7 @@
 
 ### Tasks
 
-1. **Note visuals** — keep one `note.tscn`; set `side` and body color at spawn (red left, blue right). Do not create duplicate note scripts.
+1. ✅ **Note visuals** *(done 2026-12-05)* — keep one `note.tscn`; set `side` and body color at spawn (red left, blue right). Do not create duplicate note scripts.
 2. **Side-aware input verification** — confirm the Phase 1 `evaluate_hit(side)` algorithm and add regression tests for wrong-side presses and doubles.
 3. **Drum hit animation** — extend `drum_visual.gd` with `flash(side)` and a short scale/brightness pulse.
 4. **Hit effect** — `hit_effect.tscn` / `hit_effect.gd`; expanding ring at the hit zone; red for left, blue for right; auto-free.

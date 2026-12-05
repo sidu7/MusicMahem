@@ -220,16 +220,10 @@ func _spawn_note(entry: Dictionary, idx: int) -> void:
 		return
 
 	# Configure note via setup() — the contract method.
+	# NoteBase._apply_side_visual() sets Body.color from `side` (single source
+	# of truth); the controller must not duplicate color logic here.
 	var note_side: String = entry["side"] as String
 	note.setup(note_side, float(entry["time"]), _GameConstants.NOTE_SPEED)
-
-	# Color notes by side: left=red, right=blue.
-	var body: ColorRect = note.get_node_or_null("Body")
-	if body != null:
-		if note_side == "left":
-			body.color = Color(0.90, 0.20, 0.20, 1.0)
-		else:
-			body.color = Color(0.20, 0.40, 0.90, 1.0)
 
 	# Connect to hit / miss signals.
 	note.hit_emitted.connect(_on_note_hit)
