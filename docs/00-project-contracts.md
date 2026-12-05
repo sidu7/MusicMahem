@@ -464,19 +464,25 @@ Expected output: no `SCRIPT ERROR`, no `ERROR:`, no `Parse Error`, no null-insta
 
 ---
 
-## 15. Current Known Deviations (Phase 1 audit, 2026-11-28)
+## 15. Known Deviations & Resolution Log
 
-These are real defects in the current working tree. Fix them in the Phase 1 stabilization gate before starting Phase 2.
+### Phase 1 audit (2026-11-28): all 10 defects FIXED — verified 2026-12-05
 
-1. `scenes/gameplay.tscn` root has no `gameplay.gd` script; HUD and Judgment are not instanced. The scene is stale relative to `tools/builders/gameplay_builder.gd`.
-2. `gameplay.gd` never calls `AudioManager.play_song()`; timing uses wall-clock time only.
-3. `gameplay.gd` `_determine_hit_quality()` indexes `_active_notes` with a chart index; quality is wrong.
-4. `gameplay.gd` `evaluate_hit()` breaks on the first in-range note even if the side is wrong.
-5. `scoring_system.gd` only increments combo when `combo > 0`, so the first hit leaves combo at 0.
-6. `judgment.gd` tries to connect to `ScoringSystem.perfect_hit` / `good_hit` / `miss` as if they were signals. They are methods.
-7. `drum_visual.gd` colors the left half blue and the right half red; the contract is left = red, right = blue.
-8. `gameplay.tscn` places the drum at `(640, 600)` while the hit zone is `(280, 360)`.
-9. `_active_notes` is never pruned, so it accumulates freed instances.
-10. `hud.tscn` combo label is not anchored to the center; `judgment.tscn` label has no anchors.
+Evidence: `godot --headless --path . -s res://tools/validate_project.gd` → **PASS, 53/53 checks**; full headless playthrough → 30/30 notes spawned, 30 auto-misses, `[Gameplay] Game finished. Results: {...}` printed, zero `SCRIPT ERROR` / `ERROR:` / warnings; windowed MCP run identical.
 
-The Phase 1 stabilization tasks in `docs/implementation-phases.md` address these before Phase 2 begins.
+1. ~~`scenes/gameplay.tscn` root has no `gameplay.gd`; HUD/Judgment not instanced~~ → rebuilt from `tools/builders/gameplay_builder.gd` (root script, `Drum` at `(280, 360)`, `NoteContainer`, `Effects`, `UILayer/HUD`, `UILayer/Judgment`; `owner = root` everywhere; `"gameplay"` group added at runtime in `_ready()`).
+2. ~~`gameplay.gd` never calls `AudioManager.play_song()`~~ → `play_song()` on start, `stop()` on finish, `pause()`/`resume()` via `pause_action`.
+3. ~~`_determine_hit_quality()` indexes `_active_notes` with a chart index~~ → quality computed from the actual timing delta.
+4. ~~`evaluate_hit()` breaks on the first in-range note even if the side is wrong~~ → filters by side first, then smallest timing delta.
+5. ~~First hit leaves combo at 0~~ → first hit sets `combo = 1`; misses reset to 0.
+6. ~~`judgment.gd` connects to methods as signals~~ → connects only to `judgment_emitted`.
+7. ~~Drum colors reversed~~ → left = red `Color(0.90, 0.20, 0.20)`, right = blue `Color(0.20, 0.40, 0.90)`.
+8. ~~Drum at `(640, 600)`~~ → `(280, 360)` = `GameConstants.HIT_ZONE_POSITION`.
+9. ~~`_active_notes` never pruned~~ → freed/processed notes removed safely.
+10. ~~HUD combo label / judgment label not centered~~ → anchored center.
+
+### Implementation notes (added 2026-12-05)
+
+1. **Headless song clock:** the headless dummy audio driver can keep `is_playing()` true while `get_playback_position()` freezes. `AudioManager._process()` freezes the clock only when `stream_paused`, adopts the playback position whenever it advances, and otherwise falls back to delta accumulation (`_elapsed_ms += delta * 1000.0`) so the clock stays monotonic. The §13 `get_elapsed_ms()` reference remains the authoritative formula for real-audio playback.
+2. **WAV import:** freshly written `.wav` files are invisible to `ResourceLoader.load()` in headless mode until imported. Run `godot --headless --path . --import` after generating new audio assets (e.g. `tools/generate_test_audio.gd`).
+3. **Scene naming:** the note scene is `scenes/note_base.tscn`; the contract pins only the script path `res://scripts/gameplay/note_base.gd`, so this is not a contract deviation.

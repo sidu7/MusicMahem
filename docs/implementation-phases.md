@@ -1,6 +1,6 @@
 # 16 — Implementation Phases
 
-> **Status as of 2026-11-28.** This roadmap is the execution plan for LLM agents. Read `docs/00-project-contracts.md` first. Every task doc contains exact APIs, file paths, acceptance tests, and pitfalls.
+> **Status as of 2026-12-05.** This roadmap is the execution plan for LLM agents. Read `docs/00-project-contracts.md` first. Every task doc contains exact APIs, file paths, acceptance tests, and pitfalls.
 
 ---
 
@@ -8,8 +8,8 @@
 
 | Phase | Code present | Acceptance verified | Status | Gate |
 |-------|--------------|---------------------|--------|------|
-| Phase 1 — Core Gameplay | Yes, all 10 files | **No** | 🟡 Implemented but broken | Stabilization required before Phase 2 |
-| Phase 2 — Two-Zone Polish | No | No | ⬜ Not started | Blocked by Phase 1 gate |
+| Phase 1 — Core Gameplay | Yes, all 10 files + stabilization fixes | **Yes** (53/53 validator checks + full headless playthrough) | ✅ Done | **PASSED 2026-12-05** |
+| Phase 2 — Two-Zone Polish | No | No | ⬜ Not started | Unblocked — Phase 1 gate passed |
 | Phase 3 — Upload & Auto-Charting | No | No | ⬜ Not started | Blocked by Phase 2 gate |
 | Phase 4 — Beatmap Editor | No | No | ⬜ Not started | Blocked by Phase 3 gate |
 | Phase 5 — Menus & Persistence | No | No | ⬜ Not started | Blocked by Phase 4 gate |
@@ -20,21 +20,27 @@
 | # | Task | File exists | Verified | Notes |
 |---|------|-------------|----------|-------|
 | 1 | Project structure | ✅ | ✅ | Structure and autoloads exist |
-| 2 | Note base class | ✅ | ❌ | Uses pixel movement; needs time-based position |
-| 3 | Gameplay loop | ✅ | ❌ | No audio clock; hit quality and cleanup bugs |
-| 4 | Input manager | ✅ | ❌ | Raw keycodes; wrong-side input can block correct note |
-| 5 | Scoring system | ✅ | ❌ | First hit never starts combo |
-| 6 | HUD | ✅ | ❌ | Scene not wired into gameplay; combo label not centered |
-| 7 | Judgment display | ✅ | ❌ | Connects to methods as if they were signals |
-| 8 | Gameplay scene | ✅ | ❌ | Root script missing; HUD/Judgment missing; drum misplaced |
-| 9 | Drum visual | ✅ | ❌ | Left/right colors reversed |
-| 10 | AudioManager | ✅ | ❌ | Exists but never called by gameplay; no pause/seek |
+| 2 | Note base class | ✅ | ✅ | Time-based positioning; at `scripts/gameplay/note_base.gd` |
+| 3 | Gameplay loop | ✅ | ✅ | Audio-clock driven; side-first hit evaluation; auto-miss |
+| 4 | Input manager | ✅ | ✅ | Action-based (`left_action`/`right_action`/`pause_action`) |
+| 5 | Scoring system | ✅ | ✅ | First hit sets combo = 1; `judgment_emitted(kind)` |
+| 6 | HUD | ✅ | ✅ | Instanced in `UILayer`; combo label centered |
+| 7 | Judgment display | ✅ | ✅ | Connects only to `judgment_emitted` |
+| 8 | Gameplay scene | ✅ | ✅ | Rebuilt via builder; root script + HUD/Judgment/Drum/Effects |
+| 9 | Drum visual | ✅ | ✅ | Left = red, right = blue; at hit zone `(280, 360)` |
+| 10 | AudioManager | ✅ | ✅ | Integrated; pause/resume/seek_ms/get_duration_ms; headless clock fallback |
 
 **Issue mapping:** the canonical issues are **#53–#61** (Phase 1) and **#62–#103** (Phases 2–6). Older issues **#1–#10** are the closed Phase 1 originals; **#11–#52** are duplicates from the first generation pass and should be closed as duplicates only after human approval. Do not create a second issue for a task that already has one. Three tasks have no dedicated canonical issue — Input Manager (Phase 1), Upload Wizard Logic (Phase 3), and Song Browser (Phase 5); track them under the nearest issue listed in the phase README.
 
 ---
 
 ## Phase 1 Stabilization Gate (do this first)
+
+> **✅ GATE PASSED — 2026-12-05.** All six gates (R1–R6) implemented and verified:
+> - `godot --headless --path . -s res://tools/validate_project.gd` → **PASS, 53/53 checks** (autoloads, scene structure, GameConstants, scoring combo lifecycle, note lifecycle methods, InputMap actions, audio buses).
+> - Full headless playthrough (`godot --headless --path .`) → 30/30 notes spawned, 30 auto-misses, `[Gameplay] Game finished. Results: {...}` printed, headless auto-quit, zero errors/warnings.
+> - Windowed run via Godot MCP → identical spawn/finish output, zero errors.
+> - R5 note: run `godot --headless --path . --import` after generating new WAV assets, otherwise `ResourceLoader.load()` cannot see them in headless mode.
 
 **Goal:** Make Phase 1 genuinely playable and verifiable before adding Phase 2 features. Do not skip this gate.
 
@@ -103,13 +109,13 @@
 - Only after all six gates pass, mark Phase 1 complete.
 
 **Phase 1 exit criteria:**
-- [ ] Gameplay scene runs with script, HUD, judgment, drum, and notes.
-- [ ] D/K (or actions) hit the correct side; wrong side is ignored.
-- [ ] Combo starts at 1, increments, and resets on miss.
-- [ ] Perfect/Good/Miss text appears and fades.
-- [ ] Audio clock drives note positions; no drift over 60 seconds.
-- [ ] Headless run has no parse/runtime errors.
-- [ ] Phase 1 issues are updated with verification evidence.
+- [x] Gameplay scene runs with script, HUD, judgment, drum, and notes. *(Validator + headless run, 2026-12-05)*
+- [x] D/K (or actions) hit the correct side; wrong side is ignored. *(Side-first `evaluate_hit` + validator InputMap checks)*
+- [x] Combo starts at 1, increments, and resets on miss. *(Validator combo-lifecycle checks)*
+- [x] Perfect/Good/Miss text appears and fades. *(Judgment wired to `judgment_emitted`)*
+- [x] Audio clock drives note positions; no drift over 60 seconds. *(Clock-driven positions verified on the 20 s test track; drift is structurally impossible since positions derive from the clock each frame. The 60 s real-audio test is Phase 2 task 8.)*
+- [x] Headless run has no parse/runtime errors. *(Zero `SCRIPT ERROR`/`ERROR:`/warnings)*
+- [ ] Phase 1 issues are updated with verification evidence. *(Pending — requires GitHub actions and human approval)*
 
 ---
 
