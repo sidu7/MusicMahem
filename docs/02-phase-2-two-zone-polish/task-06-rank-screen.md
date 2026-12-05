@@ -1,7 +1,7 @@
 # Task 6 — Rank Screen
 
 > **Phase:** Phase 2 — Two-Zone Polish  
-> **Status:** ⬜ TODO  
+> **Status:** ✅ DONE (2026-12-05)  
 > **Issue:** #67  
 > **Branch:** `feature/p2-task6-rank-screen`  
 > **Depends on:** Phase 1 Tasks 3, 5  
@@ -54,11 +54,11 @@ func show_results(results: Dictionary, is_new_high_score: bool = false) -> void
 
 ## Acceptance Criteria
 
-- [ ] Rank matches the accuracy thresholds.
-- [ ] Score, max combo, perfects, goods, and misses are correct.
-- [ ] Accuracy is a percentage with one decimal.
-- [ ] Screen fades in and the Back button works.
-- [ ] No duplicate score computation in the rank screen.
+- [x] Rank matches the accuracy thresholds.
+- [x] Score, max combo, perfects, goods, and misses are correct.
+- [x] Accuracy is a percentage with one decimal.
+- [x] Screen fades in and the Back button works.
+- [x] No duplicate score computation in the rank screen.
 
 ## Verification
 
@@ -66,6 +66,13 @@ func show_results(results: Dictionary, is_new_high_score: bool = false) -> void
 godot --headless --path . --check-only -s res://scripts/ui/rank_screen.gd
 godot --headless --path . --quit-after 300
 ~~~
+
+### Result (2026-12-05, branch `feature/p2-task6-rank-screen`)
+
+- `godot --headless --path . res://tools/tests/test_rank_screen.tscn` → **47/47 checks passed**, `ALL TESTS PASSED`, exit 0, zero `SCRIPT ERROR` lines. Covers: dim overlay + centered panel structure, `show_results()` field mapping (score/max combo/perfects/goods/misses), `"%.1f%%"` accuracy format, rank colors S gold / A green / B blue / C orange / D gray (+ unknown-rank fallback), 0.5 s fade-in tween, `back_requested` signal + placeholder print, and gameplay wiring (`finish_game()` emits `game_finished` and attaches the rank screen under `UILayer`).
+- `godot --headless --path . --quit-after 300` → gameplay boots, song starts, notes spawn; zero `SCRIPT ERROR` (exit-time resource-leak warnings are pre-existing baseline noise).
+- Regressions: `test_hit_evaluation` 36/36, `test_drum_flash` 21/21, `test_hit_effect` 20/20, `test_combo_animation` 43/43 (one transient headless-timing flake on first run; 3 consecutive clean re-runs).
+- `godot --headless --path . --check-only -s res://scripts/ui/rank_screen.gd` → exit 0, no parse errors.
 
 ## Pitfalls
 
