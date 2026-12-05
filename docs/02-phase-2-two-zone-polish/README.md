@@ -1,6 +1,6 @@
 # Phase 2 — Two-Zone Polish
 
-> **Status:** ⬜ Not started. **Blocked by the Phase 1 stabilization gate.**
+> **Status:** 🟡 In progress. Phase 1 stabilization gate passed 2026-12-05. Task 1 (note visuals) ✅ DONE 2026-12-05; next: Task 2 (side-aware input verification).
 
 Read `docs/00-project-contracts.md`, `docs/implementation-phases.md`, and `docs/01-phase-1-core-gameplay/README.md` first.
 
