@@ -1,7 +1,7 @@
 # Task 5 — Combo Pulse and Milestones
 
 > **Phase:** Phase 2 — Two-Zone Polish  
-> **Status:** ⬜ TODO  
+> **Status:** ✅ DONE  
 > **Issue:** #66  
 > **Branch:** `feature/p2-task5-combo-animations`  
 > **Depends on:** Phase 1 Task 6, Task 2  
@@ -53,10 +53,10 @@ func _on_combo_changed(new_combo: int) -> void:
 
 ## Acceptance Criteria
 
-- [ ] Every hit pulses the combo label.
-- [ ] Milestones flash once each.
-- [ ] Miss hides the combo and does not pulse.
-- [ ] Rapid hits do not stack tweens.
+- [x] Every hit pulses the combo label.
+- [x] Milestones flash once each.
+- [x] Miss hides the combo and does not pulse.
+- [x] Rapid hits do not stack tweens.
 
 ## Verification
 
@@ -64,6 +64,23 @@ func _on_combo_changed(new_combo: int) -> void:
 godot --headless --path . --check-only -s res://scripts/ui/hud.gd
 godot --headless --path . --quit-after 300
 ~~~
+
+### Results (2026-12-05)
+
+- `test_combo_animation.tscn` (new, `tools/tests/`): **43/43 checks passed** — pulse on every
+  increase, no tween stacking on rapid hits, milestone 10/25 flashes once each with gold
+  restore, no re-flash after miss, shake at first 10, miss cancels in-flight animations,
+  song start (`reset()` → `score_changed(0)`) re-arms the milestone dedupe.
+- Regressions: `test_hit_evaluation` 36/36, `test_drum_flash` 21/21, `test_hit_effect` 20/20.
+- `godot --headless --path . --quit-after 300`: gameplay runs (song starts, notes spawn),
+  zero `SCRIPT ERROR` / `Parse Error` / null-instance errors. Only the pre-existing
+  exit-time leak warnings remain (present on a clean tree too).
+- Note: `--check-only -s` on `hud.gd` reports `Identifier not found: ScoringSystem` —
+  pre-existing baseline, because `-s` mode does not register autoloads. The script is
+  proven to compile by the runtime runs above.
+- Issue #66's horizontal shake at the first combo of 10 is implemented
+  (`_shake_combo()`, 5-leg position oscillation ending exactly at the captured base
+  position), on top of the task doc's pulse + flash scope.
 
 ## Pitfalls
 
