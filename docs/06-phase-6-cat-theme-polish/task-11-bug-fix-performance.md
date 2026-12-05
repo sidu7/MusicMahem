@@ -1,41 +1,77 @@
 # Task 11 — Bug Fix & Performance Pass
 
-## Summary
-Conduct a comprehensive bug-fix pass and performance profiling to ensure the game is stable and runs smoothly before release.
+> **Phase:** Phase 6 — Cat Theme & Polish  
+> **Status:** ⬜ TODO  
+> **Issue:** #103  
+> **Branch:** `feature/p6-task11-bug-fix-performance`  
+> **Depends on:** Tasks 1–10  
+> **Blocks:** Release
 
-## Description
-After all visual and gameplay polish is complete, systematically test the game for bugs, performance issues, and edge cases. Fix crashes, optimize slow operations, and ensure consistent frame rates across different hardware.
+## Goal
+
+Run a full-flow stability and performance pass, fix defects, and produce a release checklist with measured evidence.
+
+## Non-goals
+
+- No new features.
+- No refactors unrelated to a reproduced defect.
+
+## Preconditions
+
+- All prior phases pass their exit criteria.
+- Windows and Android builds exist.
+
+## Files and Contracts
+
+- `tools/tests/test_full_flow.gd` — headless smoke test.
+- `docs/06-phase-6-cat-theme-polish/release-checklist.md` — results.
+
+Public API / data shape:
+
+~~~
+# Metrics to record
+# - average FPS over 60 s of gameplay
+# - orphan node count before/after a song
+# - max audio drift over 5 minutes
+# - memory usage before/after 10 songs
+# - crash count across the full flow
+~~~
+
+## Implementation Steps
+
+1. Write `test_full_flow.gd` to: load the main menu, simulate Browser → Gameplay with a generated chart, run 600 frames, finish, open the rank screen, and return to the browser.
+2. Record `Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)` before and after a song; it must not grow by more than 5.
+3. Measure FPS with `Performance.get_monitor(Performance.TIME_FPS)` over 60 s; target ≥ 60 on desktop and ≥ 30 on Android.
+4. Verify audio drift by comparing note position to click timing at 0/60/300 s; drift must stay ≤ 20 ms.
+5. Run the full flow 10 times; memory must not grow monotonically.
+6. Test edge cases: pause/resume, seek, empty chart, missing audio, missing SFX, touch doubles, app background/foreground on Android.
+7. Fix every crash and every error line in the output; re-run the full suite.
+8. Write the results and commands into `release-checklist.md`.
 
 ## Acceptance Criteria
-- [ ] Play through every complete game flow (menu → browser → gameplay → rank → browser) at least 3 times.
-- [ ] Play through the full upload wizard → editor → save → play cycle at least 3 times.
-- [ ] No crashes, freezes, or unhandled exceptions during normal gameplay.
-- [ ] Frame rate consistently 60 FPS on the target hardware (no drops below 45 FPS).
-- [ ] No memory leaks: memory usage stays stable over multiple song plays.
-- [ ] Audio and visuals stay in sync for at least 5 minutes of continuous playback.
-- [ ] All menu buttons and inputs respond within 1 frame (no input lag).
-- [ ] Edge cases tested: rapid key mashing, quick menu navigation, switching songs back and forth.
 
-## Implementation Notes
-Performance profiling:
-- Use Godot's built-in debugger profiler: `EditorDebugger` → `Profiler` tab.
-- Profile `_process` and `_physics_process` calls — look for expensive operations.
-- Check for unnecessary `preload`/`load` calls in loops.
-- Verify no orphaned nodes (leaked scene instances not `queue_free()`ed).
-- Use `Performance` class to monitor frame time: `Performance.get_monitor(Performance.TIME_FPS)`.
+- [ ] Full flow completes with no `SCRIPT ERROR` or `ERROR:` lines.
+- [ ] Orphan node count grows by ≤ 5 after a song.
+- [ ] Desktop FPS ≥ 60; Android FPS ≥ 30 on the test device.
+- [ ] Audio drift ≤ 20 ms over 5 minutes.
+- [ ] All listed edge cases behave without crashing.
+- [ ] `release-checklist.md` contains commands and measured results.
 
-Bug checklist:
-- [ ] Song doesn't start if audio file is missing.
-- [ ] Notes don't spawn if beatmap is empty.
-- [ ] High score doesn't save on game crash.
-- [ ] Settings don't persist after game restart.
-- [ ] Beatmap editor doesn't crash on empty song.
-- [ ] Upload wizard doesn't crash on unsupported file.
-- [ ] Pause menu doesn't freeze audio.
+## Verification
 
-Documentation:
-- Log all found bugs in a tracking document.
-- Note any known issues that are deferred to future updates.
+~~~
+godot --headless --path . -s res://tools/tests/test_full_flow.gd
+godot --headless --path . --quit-after 1800
+Get-Content docs/06-phase-6-cat-theme-polish/release-checklist.md
+~~~
 
-## Dependencies
-- All phases (comprehensive testing requires the complete game)
+## Pitfalls
+
+- Do not report a pass without the measured numbers.
+- Do not hide warnings by lowering the log level.
+- Do not fix performance by removing required gameplay feedback.
+- Do not mark the phase complete with a known crash.
+
+## Handoff
+
+Project is release-ready when the checklist is fully green.

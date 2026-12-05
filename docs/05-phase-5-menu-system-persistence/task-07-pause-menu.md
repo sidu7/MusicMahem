@@ -1,30 +1,96 @@
 # Task 7 — Pause Menu
 
-## Summary
-Implement a pause menu that appears during gameplay with options to resume, go to settings, or quit.
+> **Phase:** Phase 5 — Menu System & Persistence  
+> **Status:** ⬜ TODO  
+> **Issue:** #91  
+> **Branch:** `feature/p5-task7-pause-menu`  
+> **Depends on:** Tasks 3, 5  
+> **Blocks:** Phase 6
 
-## Description
-While playing a song, the player can press Escape to pause the game. The pause menu overlays the gameplay with options to continue, adjust settings, or abandon the song.
+## Goal
+
+Pause gameplay on Escape, show Resume/Settings/Quit, pause audio, and resume without desync.
+
+## Non-goals
+
+- No save-and-quit.
+- No mid-song difficulty change.
+
+## Preconditions
+
+- `AudioManager.pause()` / `resume()` exist.
+- Gameplay has `pause_game()` / `resume_game()`.
+
+## Files and Contracts
+
+- `scenes/pause_menu.tscn` — built by `tools/builders/pause_menu_builder.gd`.
+- `scripts/ui/pause_menu.gd` — `extends CanvasLayer`.
+- `scripts/gameplay/gameplay.gd` — Escape handling and pause state.
+
+Public API / data shape:
+
+~~~
+extends CanvasLayer
+
+signal resume_requested()
+signal settings_requested()
+signal quit_requested()
+
+func _ready() -> void:
+    process_mode = Node.PROCESS_MODE_WHEN_PAUSED
+
+# In Gameplay:
+func pause_game() -> void:
+    if _state != GameState.PLAYING:
+        return
+    _state = GameState.PAUSED
+    _pause_started_ms = Time.get_ticks_msec()
+    AudioManager.pause()
+    get_tree().paused = true
+
+func resume_game() -> void:
+    if _state != GameState.PAUSED:
+        return
+    get_tree().paused = false
+    _fallback_start_ms += Time.get_ticks_msec() - _pause_started_ms
+    AudioManager.resume()
+    _state = GameState.PLAYING
+~~~
+
+## Implementation Steps
+
+1. Build the pause menu with a dimmer, a centered panel, and Resume/Settings/Quit buttons.
+2. Set the root `process_mode = PROCESS_MODE_WHEN_PAUSED` so its buttons work while the tree is paused.
+3. In gameplay `_unhandled_input`, handle `pause_action`: pause when playing, resume when paused.
+4. Instantiate `pause_menu.tscn` under `UILayer` at runtime; connect its signals.
+5. Resume: unpause the tree, adjust the fallback clock, resume audio, set state PLAYING.
+6. Settings: remember the pause state, unpause temporarily, open settings, and return to the pause menu.
+7. Quit: unpause, stop audio, change to `res://scenes/song_browser.tscn` without submitting a score.
+8. Do not process hit input while paused.
 
 ## Acceptance Criteria
-- [ ] Pressing Escape during gameplay toggles pause on/off.
-- [ ] Pause overlay appears with a semi-transparent dark background.
-- [ ] "Resume" button continues gameplay from the exact current position.
-- [ ] "Settings" button opens settings overlay (without exiting gameplay scene).
-- [ ] "Quit to Menu" button abandons the song and returns to the main menu.
-- [ ] Audio continues playing while paused (or pauses with the game — user's choice).
-- [ ] Input is disabled for gameplay while paused (notes don't scroll, can't hit).
 
-## Implementation Notes
-- Pause is a `CanvasLayer` overlay on top of the gameplay scene (not a scene change).
-- When paused:
-  - Stop `gameplay.gd` from processing (`process_mode = PROCESS_MODE_PAUSED`).
-  - Or check `is_paused` flag in `_process()` and skip updates.
-- Resume: restore `process_mode` and reset delta to avoid a large jump.
-- Quit to menu: call `SaveManager.save_score()` if the song was partially completed (optional).
-- Settings from pause: open settings as a sub-overlay (use `popup()` or a separate panel).
-- Audio: pause `audio_player` on pause, resume with `audio_player.play(audio_player.get_playback_position())`.
+- [ ] Escape pauses gameplay and shows the menu.
+- [ ] Escape or Resume unpauses and continues at the same song position.
+- [ ] Audio is paused and resumes in sync.
+- [ ] Settings opens and returns without losing the run.
+- [ ] Quit returns to the browser and does not save a score.
 
-## Dependencies
-- Phase 1: Task 3 (Gameplay Loop)
-- Phase 5: Task 3 (Settings)
+## Verification
+
+~~~
+godot --headless --path . -s res://tools/builders/pause_menu_builder.gd
+godot --headless --path . --check-only -s res://scripts/ui/pause_menu.gd
+godot --headless --path . --quit-after 300
+~~~
+
+## Pitfalls
+
+- `get_tree().paused = true` does not pause an `AudioStreamPlayer`; call `AudioManager.pause()` explicitly.
+- Do not leave `paused = true` when changing scenes.
+- Do not update the fallback clock while paused.
+- Do not let gameplay `_process` spawn or judge notes while paused.
+
+## Handoff
+
+Phase 6 cat SFX can hook the pause/resume events.

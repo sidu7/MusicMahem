@@ -1,38 +1,77 @@
 # Task 6 — Cat Room Background
 
-## Summary
-Add a cat-themed room background behind the gameplay — a room with cat posters, shelves, and cozy details.
+> **Phase:** Phase 6 — Cat Theme & Polish  
+> **Status:** ⬜ TODO  
+> **Issue:** #98  
+> **Branch:** `feature/p6-task6-cat-room-background`  
+> **Depends on:** Phase 5  
+> **Blocks:** Task 11
 
-## Description
-The dark plain background is replaced with a cat room scene: a wall with cat posters, a shelf with a small drum, a window with moonlight, and a cat bed in the corner. The background sets the mood without distracting from gameplay.
+## Goal
+
+Draw a dim, cozy cat room behind the lane: wall, floor, window with moonlight, shelf, poster, and cat bed, without reducing note readability.
+
+## Non-goals
+
+- No parallax or animated background.
+- No external art assets.
+
+## Preconditions
+
+- Gameplay has a `Background` node behind the lane.
+
+## Files and Contracts
+
+- `scenes/cat_room_background.tscn` — `Node2D` root with script.
+- `scripts/ui/cat_room_background.gd` — procedural drawing.
+- `tools/builders/gameplay_builder.gd` — instance it as the first child.
+
+Public API / data shape:
+
+~~~
+extends Node2D
+
+@export var wall_color: Color = Color(0.17, 0.13, 0.25)
+@export var floor_color: Color = Color(0.23, 0.16, 0.13)
+@export var accent_color: Color = Color(1.00, 0.95, 0.84)
+
+func _draw() -> void
+~~~
+
+## Implementation Steps
+
+1. Draw the wall as a full-viewport rectangle in `wall_color`.
+2. Draw the floor as the bottom 25% in `floor_color`.
+3. Draw a window on the left with a moon circle and two window panes; use low-contrast colors.
+4. Draw a shelf with 3–4 simple book rectangles on the right.
+5. Draw a framed cat poster above the shelf.
+6. Draw a cat bed in the bottom-right corner as two overlapping ellipses.
+7. Keep all background colors below 35% brightness; do not use the note red/blue.
+8. Instance the scene as the first child of `Gameplay` so it renders behind `LaneContainer`, `Drum`, and notes.
+9. Handle viewport resize by reading `get_viewport_rect().size` in `_draw()` and calling `queue_redraw()` on `resized`.
 
 ## Acceptance Criteria
-- [ ] Background fills the entire gameplay viewport.
-- [ ] Contains at least 3 visual elements: cat poster(s), shelf, and window or cat bed.
-- [ ] Background is static (no animation) to avoid distracting from notes.
-- [ ] Color palette is warm and cozy (soft purples, oranges, warm grays).
-- [ ] Background is dimmed enough that scrolling notes remain clearly visible.
-- [ ] Background does not overlap or obscure the drum, HUD, or hit zone.
-- [ ] Works at the target resolution (1920×1080) and scales for smaller windows.
 
-## Implementation Notes
-- Background as a `ColorRect` with a custom `_draw()` that paints the room elements.
-- Or use a `TextureRect` with a placeholder background image (can be drawn in Phase 6 art pass).
-- Layer order:
-  ```
-  Gameplay
-  ├── Background (ColorRect or TextureRect)
-  ├── NoteContainer
-  ├── Drum
-  ├── Effects
-  ├── CanvasLayer (HUD, Judgment)
-  ```
-- If drawing procedurally:
-  - Wall: dark purple rectangle.
-  - Floor: darker brown rectangle at the bottom.
-  - Window: bright rectangle in the upper-left with moonlight glow.
-  - Shelf: horizontal line with small drum and cat figurine on it.
-- Consider using a parallax effect (background moves slightly with camera) in future polish.
+- [ ] The background reads as a cat room at 1280×720.
+- [ ] Notes, drum, and HUD remain clearly readable.
+- [ ] No background element overlaps the hit zone with high contrast.
+- [ ] Resizing the window does not leave unpainted areas.
+- [ ] No textures required.
 
-## Dependencies
-- Phase 1: Task 8 (Gameplay Scene)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/ui/cat_room_background.gd
+godot --headless --path . -s res://tools/builders/gameplay_builder.gd
+godot --headless --path . --quit-after 180
+~~~
+
+## Pitfalls
+
+- Do not put the background above the lane in the scene tree; sibling order and `z_index` matter.
+- Do not use saturated red/blue; it competes with notes.
+- Do not redraw every frame; the background is static.
+
+## Handoff
+
+Task 11 checks readability and frame time.

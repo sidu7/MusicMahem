@@ -1,44 +1,76 @@
-# Task 8 — Menu Polish (Hover/Press Animations)
+# Task 8 — Menu Polish
 
-## Summary
-Add hover and press animations to all menu buttons for a polished, responsive feel.
+> **Phase:** Phase 5 — Menu System & Persistence  
+> **Status:** ⬜ TODO  
+> **Issue:** #92  
+> **Branch:** `feature/p5-task8-menu-polish`  
+> **Depends on:** Tasks 1–7  
+> **Blocks:** Phase 6
 
-## Description
-Every button across all menu screens should respond to mouse interactions with smooth animations: a subtle scale or color change on hover, and a press-down effect on click. This makes the UI feel alive and professional.
+## Goal
+
+Give every menu button a consistent hover/press animation without duplicating code.
+
+## Non-goals
+
+- No particle effects.
+- No sound effects; Phase 6.
+
+## Preconditions
+
+- All menu scenes exist.
+
+## Files and Contracts
+
+- `scripts/ui/ui_button_anim.gd` — `class_name UIButtonAnim extends Button`.
+- All menu scenes — attach the script to buttons or set it in the builders.
+
+Public API / data shape:
+
+~~~
+class_name UIButtonAnim
+extends Button
+
+@export var hover_scale: float = 1.05
+@export var press_scale: float = 0.97
+@export var duration: float = 0.08
+
+var _tween: Tween
+
+func _ready() -> void
+func _animate_to(target_scale: float, target_modulate: Color) -> void
+~~~
+
+## Implementation Steps
+
+1. In `_ready()`, set `pivot_offset = size * 0.5` and connect `mouse_entered`, `mouse_exited`, `button_down`, `button_up`, and `focus_entered`/`focus_exited`.
+2. Hover/focus: scale to `hover_scale` and lighten `modulate` slightly.
+3. Press: scale to `press_scale`.
+4. Release/exit: scale back to 1.0 and restore `modulate`.
+5. Kill the previous tween before starting a new one.
+6. Recompute `pivot_offset` on `resized`.
+7. Apply the script to every menu button through the builders; do not hand-edit each `.tscn`.
 
 ## Acceptance Criteria
-- [ ] All buttons scale to 1.05x on hover (over 0.1s).
-- [ ] All buttons scale to 0.95x on press (over 0.05s).
-- [ ] All buttons return to 1.0x when the mouse leaves.
-- [ ] Hover color shift: buttons become 10% brighter (`modulate` increase).
-- [ ] Press color shift: buttons become 15% darker briefly.
-- [ ] Animations use `Tween` for smooth interpolation (no jarring jumps).
-- [ ] Animations are interruptible (rapid hover in/out doesn't cause visual glitches).
-- [ ] Consistent across all menus: main menu, song browser, settings, upload wizard, pause menu.
 
-## Implementation Notes
-Create a reusable `_make_interactive(button: Button)` function:
-```gdscript
-func _make_interactive(btn: Button) -> void:
-    btn.hovered.connect(func():
-        var tween := tween.create_tween()
-        tween.tween_property(btn, "scale", Vector2(1.05, 1.05), 0.1)
-        tween.tween_property(btn, "modulate", Color(1.1, 1.1, 1.1), 0.1)
-    )
-    btn.mouse_exited.connect(func():
-        if not btn.is_pressed():
-            var tween := tween.create_tween()
-            tween.tween_property(btn, "scale", Vector2(1.0, 1.0), 0.1)
-            tween.tween_property(btn, "modulate", Color(1.0, 1.0, 1.0), 0.1)
-    )
-    btn.pressed.connect(func():
-        var tween := tween.create_tween()
-        tween.tween_property(btn, "scale", Vector2(0.95, 0.95), 0.05)
-    )
-```
-- Apply to all buttons during scene initialization (e.g., in `_ready()`).
-- For non-button controls, use `Control.mouse_entered` / `mouse_exited` signals.
-- Consider a custom `AnimatedButton` script that all menu buttons can extend.
+- [ ] Every menu button animates on hover and press.
+- [ ] Keyboard focus produces the same highlight as hover.
+- [ ] Animations do not stack or leave a button scaled.
+- [ ] No layout shift or clipping when scaled.
 
-## Dependencies
-- All Phase 5 menu scenes (Tasks 1–7)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/ui/ui_button_anim.gd
+godot --headless --path . --quit-after 180
+~~~
+
+## Pitfalls
+
+- Do not animate `scale` on a Control inside a container without setting `pivot_offset`; it scales from the top-left.
+- Do not create a tween every frame.
+- Do not attach the script to non-Button nodes.
+
+## Handoff
+
+Phase 6 reuses this script for the new cat-themed menus.

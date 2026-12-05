@@ -1,38 +1,77 @@
 # Task 6 — Rank Screen
 
-## Summary
-Implement `rank_screen.gd` — an end-of-song screen displaying the player's rank (S/A/B/C/D) and detailed stats.
+> **Phase:** Phase 2 — Two-Zone Polish  
+> **Status:** ⬜ TODO  
+> **Issue:** #67  
+> **Branch:** `feature/p2-task6-rank-screen`  
+> **Depends on:** Phase 1 Tasks 3, 5  
+> **Blocks:** Phase 5 Task 6
 
-## Description
-After a song finishes, the rank screen shows the final score, combo, accuracy, and a letter grade. It provides a clear summary of performance and serves as the transition point back to the song browser (Phase 5) or a replay.
+## Goal
+
+Show the final score, max combo, accuracy, counts, and S/A/B/C/D rank after a song.
+
+## Non-goals
+
+- No persistence; Phase 5.
+- No song browser; Phase 5.
+
+## Preconditions
+
+- Gameplay emits `game_finished(results)`.
+- ScoringSystem returns the contract result dictionary.
+
+## Files and Contracts
+
+- `scenes/rank_screen.tscn` — `Control` root.
+- `scripts/ui/rank_screen.gd` — `extends Control`.
+
+Public API / data shape:
+
+~~~
+extends Control
+
+signal back_requested()
+
+@onready var rank_label: Label = $Panel/RankLabel
+@onready var score_label: Label = $Panel/ScoreLabel
+@onready var stats_label: Label = $Panel/StatsLabel
+@onready var accuracy_label: Label = $Panel/AccuracyLabel
+@onready var back_button: Button = $Panel/BackButton
+
+func show_results(results: Dictionary, is_new_high_score: bool = false) -> void
+~~~
+
+## Implementation Steps
+
+1. Build the scene with a dim overlay, a centered panel, a large rank label, score, accuracy, stats, and a Back button.
+2. `show_results()` reads `score`, `max_combo`, `perfects`, `goods`, `misses`, `accuracy`, `rank`.
+3. Set rank color: S gold, A green, B blue, C orange, D gray.
+4. Format accuracy as `"%.1f%%"`.
+5. Fade in the whole panel over 0.5 s.
+6. Back button emits `back_requested`; in Phase 2 it can print a message.
+7. Gameplay instantiates the rank screen on `game_finished` and passes the results.
 
 ## Acceptance Criteria
-- [ ] `rank_screen.gd` is a `Control` scene with rank label, score label, combo label, accuracy bar, and breakdown.
-- [ ] Displays letter rank: S (95%+), A (80%+), B (65%+), C (50%+), D (<50%).
-- [ ] Rank letter is large, centered, and color-coded (S=gold, A=green, B=blue, C=orange, D=gray).
-- [ ] Shows final score, max combo, perfects, goods, and misses.
-- [ ] Accuracy shown as a percentage (e.g., "92.3%").
-- [ ] Screen fades in over 0.5s when song ends.
-- [ ] "Back" button to return to main menu or browser (placeholder button for Phase 2).
 
-## Implementation Notes
-- Scene hierarchy:
-  ```
-  RankScreen (Control)
-  ├── Overlay (ColorRect, semi-transparent black)
-  ├── RankLabel (Label — big letter grade)
-  ├── ScoreLabel (Label)
-  ├── StatsPanel ( VBoxContainer)
-  │   ├── Accuracy bar
-  │   ├── Combo stat
-  │   ├── Perfects stat
-  │   ├── Goods stat
-  │   └── Misses stat
-  └── BackButton (Button)
-  ```
-- Read final stats from `scoring_system.get_results()`.
-- Use `Tween` for fade-in: animate `modulate.a` from 0 to 1.
-- For Phase 2, "Back" button just prints a message; wired to browser in Phase 5.
+- [ ] Rank matches the accuracy thresholds.
+- [ ] Score, max combo, perfects, goods, and misses are correct.
+- [ ] Accuracy is a percentage with one decimal.
+- [ ] Screen fades in and the Back button works.
+- [ ] No duplicate score computation in the rank screen.
 
-## Dependencies
-- Phase 1: Task 5 (Scoring System)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/ui/rank_screen.gd
+godot --headless --path . --quit-after 300
+~~~
+
+## Pitfalls
+
+- Do not recalculate accuracy from a different formula; use `ScoringSystem.get_results()`.
+- Do not pause the tree permanently; unpause before showing the rank screen.
+
+## Handoff
+
+Phase 5 Task 6 adds high-score comparison and browser navigation.

@@ -1,6 +1,6 @@
 # 🎵 MusicMahem
 
-A Taiko-style rhythm game built with **Godot 4.3+** and **GDScript**.
+A Taiko-style rhythm game built with **Godot 4.7.2** and **GDScript 2.0**.
 
 ---
 
@@ -9,7 +9,7 @@ A Taiko-style rhythm game built with **Godot 4.3+** and **GDScript**.
 > This entire project is being developed using **AI agents as co-developers** while I learn both **Agentic AI Coding** and the **Godot Engine**.
 >
 > - **Agentic AI Coding** — orchestrating AI agents to plan, design, write, and review code collaboratively. Every module in `docs/` was co-created through iterative conversation with an AI agent.
-> - **Godot Engine** — Godot is an open-source, lightweight game engine that uses a node-based scene system and GDScript (a Python-like language) for game logic. Through this project, I'm learning how to structure scenes, work with signals, handle audio and physics, and build interactive UIs in Godot 4.3+.
+> - **Godot Engine** — Godot is an open-source, lightweight game engine that uses a node-based scene system and GDScript (a Python-like language) for game logic. Through this project, I'm learning how to structure scenes, work with signals, handle audio and physics, and build interactive UIs in Godot 4.7.
 >
 > This project serves as both a portfolio piece and a hands-on learning journey into how AI agents can augment the software development process — and how a beginner can pick up a professional game engine alongside it.
 >
@@ -17,79 +17,92 @@ A Taiko-style rhythm game built with **Godot 4.3+** and **GDScript**.
 
 ## 🎮 How It Works
 
-1. **Upload** any music file (MP3, OGG, WAV, FLAC).
-2. The game **detects beats and BPM**, then auto-generates a playable note chart at your chosen difficulty (Easy → Expert).
-3. **Hit the drum** — two zones: **LEFT** and **RIGHT** — by pressing the matching key at the right moment.
-4. Earn **Perfect / Good / Ok** judgments, build combos, and chase the highest rank (S / A / B / C / D).
+1. **Upload** a song. **WAV is required for beat analysis**; OGG and MP3 can be played and are converted to WAV with `ffmpeg` when it is installed.
+2. The game **detects beats and BPM** from the WAV, then auto-generates a playable note chart at your chosen difficulty (Easy → Expert).
+3. **Hit the drum** — two zones: **LEFT** (red, D) and **RIGHT** (blue, K) — by pressing the matching key at the right moment.
+4. Earn **Perfect / Good / Miss** judgments, build combos, and chase the highest rank (S / A / B / C / D).
 5. **Refine** auto-generated charts in the built-in beatmap editor, or save them as-is.
 
 ## ✨ Features
 
-- **User-uploaded music** — play any song you upload
-- **Auto beat detection** — spectral flux onset analysis with BPM estimation
+- **User-uploaded music** — WAV analysis baseline; OGG/MP3 playback with optional conversion
+- **Auto beat detection** — energy-flux onset detection with BPM estimation on WAV
 - **4 difficulty levels** — Easy, Normal, Hard, Expert with distinct note density and patterns
-- **Manual beatmap editor** — add, delete, and reposition notes with snap-to-beat
-- **Scoring & ranking** — Perfect/Good/Ok/Poor/Miss with combo tracking and S-A-B-C-D ranks
+- **Manual beatmap editor** — add, delete, move, snap, zoom, undo, and regenerate
+- **Scoring & ranking** — Perfect/Good/Miss, combo tracking, and S-A-B-C-D ranks
 - **Key rebinding** — customize controls from the settings menu
-- **Persistent saves** — high scores, beatmaps, and settings saved across sessions
-- **Future targets** — Android support with touch controls
+- **Persistent saves** — high scores and settings in `user://`
+- **Android target** — touch input and an Android export preset (Phase 6)
 
 ## 🏗️ Project Structure
 
 ```
 MusicMahem/
+├── assets/          # Audio, fonts, images, SFX
+├── beatmaps/        # Committed example charts (optional)
+├── docs/            # Contracts, phase plans, task specs
 ├── scenes/          # Godot scene files (.tscn)
 ├── scripts/         # GDScript source code
-├── docs/            # Module documentation and design specs
-├── assets/          # Images, fonts, icons, SFX
-└── savegame/        # User data: scores, beatmaps, settings
+├── tools/           # Scene builders, test scripts, generators
+└── project.godot
 ```
+
+User data is written to `user://` at runtime: `user://songs/`, `user://beatmaps/`, `user://settings.json`, and `user://scores.json`.
 
 ## 📚 Documentation
 
-Detailed module specs are in the `docs/` folder:
+| Doc | Description |
+|-----|-------------|
+| `docs/00-project-contracts.md` | **Single source of truth**: paths, autoloads, timing, schemas, scene layouts |
+| `docs/implementation-phases.md` | Phase order, current status, stabilization gate, exit criteria |
+| `docs/01-phase-1-core-gameplay/` | Core loop, notes, input, scoring, HUD, judgment, drum, audio |
+| `docs/02-phase-2-two-zone-polish/` | Side visuals, hit effects, combo animation, rank screen |
+| `docs/03-phase-3-audio-upload-autcharting/` | WAV upload, beat detection, chart generation |
+| `docs/04-phase-4-beatmap-editor/` | Timeline, add/delete/move, snap, zoom, save, regenerate |
+| `docs/05-phase-5-menu-system-persistence/` | Menus, browser, settings, saves, pause |
+| `docs/06-phase-6-cat-theme-polish/` | Cat art, SFX, Android touch, exports, release pass |
+| `docs/github-workflow.md` | Branch, issue, PR, and review workflow |
 
-| Docs | Description |
-|------|-------------|
-| `01-overview.md` | Project overview and core concept |
-| `02-scene-structure.md` | Full scene hierarchy |
-| `03-core-audio.md` | Audio system and beat detection |
-| `04-core-beatmap.md` | Beatmap data model and auto-charting |
-| `05-gameplay-notes.md` | Note system and movement |
-| `06-gameplay-hit-detection.md` | Hit detection and scoring |
-| `07-gameplay-input.md` | Input system and keybinds |
-| `08-ui-hud.md` | HUD, judgments, and rank screen |
-| `09-ui-drum.md` | Drum visual and hit feedback |
-| `10-menus-main-menu.md` | Main menu and song browser |
-| `11-menus-upload-wizard.md` | Upload wizard flow |
-| `12-menus-editor.md` | Beatmap editor |
-| `13-data-save-system.md` | Save system for scores and settings |
-| `14-project-config.md` | Project.godot and export config |
-| `15-art-guide.md` | Art style guide (placeholder → cat theme) |
-| `16-implementation-phases.md` | Phased implementation plan |
+Start with the contracts file, then the phase `README.md`, then the task doc.
 
 ## 🚀 Getting Started
 
-1. Install **Godot 4.3+** from [godotengine.org](https://godotengine.org)
-2. Open this project in the Godot editor
-3. Press **F5** to run the main menu
+1. Install **Godot 4.7.2** from [godotengine.org](https://godotengine.org).
+2. Open `project.godot` in the Godot editor.
+3. Press **F5** to run the configured main scene. Until Phase 5 this is `res://scenes/gameplay.tscn`; from Phase 5 it is `res://scenes/main_menu.tscn`.
+4. For headless verification:
+   ```powershell
+   godot --headless --path . --check-only -s res://scripts/gameplay/gameplay.gd
+   godot --headless --path . --quit-after 180
+   ```
+
+## 📊 Current Status
+
+**Phase 1 is implemented but not verified.** The playable scene is stale, gameplay timing is not tied to audio, and scoring/judgment wiring has runtime bugs. The Phase 1 stabilization gate in `docs/implementation-phases.md` (R1–R6) must pass before Phase 2 begins.
+
+| Phase | Status |
+|-------|--------|
+| 1 — Core Gameplay | 🟡 Implemented, stabilization required |
+| 2 — Two-Zone Polish | ⬜ Not started |
+| 3 — Upload & Auto-Charting | ⬜ Not started |
+| 4 — Beatmap Editor | ⬜ Not started |
+| 5 — Menus & Persistence | ⬜ Not started |
+| 6 — Cat Theme & Polish | ⬜ Not started |
 
 ## 🐱 Visual Direction
 
-Phase 1–5: Basic shapes and solid colors for rapid prototyping.
-Phase 6: Cat-themed anime aesthetic — cat face drum, paw-print notes, kawaii UI.
+Phases 1–5 use basic shapes and solid colors for rapid prototyping.
+Phase 6 adds the cat theme — cat-face drum, paw-print notes, and a cozy cat room — using procedural `_draw()` art so no external assets are required.
 
 ## 📋 Planned Timeline
 
 | Phase | Scope | Duration |
 |-------|-------|----------|
-| 1 | Core gameplay loop | 1 week |
+| 1 | Core gameplay + stabilization | 1 week + 3–5 days |
 | 2 | Two-zone + combo + rank screen | 1 week |
 | 3 | Audio upload + auto-charting | 1–2 weeks |
 | 4 | Beatmap editor | 1 week |
 | 5 | Menu system + persistence | 1 week |
 | 6 | Cat theme + polish + Android | 1–2 weeks |
 
-**Total estimated timeline: 6–9 weeks**
-
-
+**Total estimated timeline: 7–10 weeks** (including the Phase 1 stabilization gate).

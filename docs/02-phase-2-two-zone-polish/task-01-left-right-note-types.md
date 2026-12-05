@@ -1,26 +1,76 @@
-# Task 1 — Left/Right Note Types
+# Task 1 — Left/Right Note Visuals
 
-## Summary
-Create `left_note.tscn` and `right_note.tscn` — separate scene variants of notes for LEFT (red) and RIGHT (blue) hit zones.
+> **Phase:** Phase 2 — Two-Zone Polish  
+> **Status:** ⬜ TODO  
+> **Issue:** #62  
+> **Branch:** `feature/p2-task1-note-visuals`  
+> **Depends on:** Phase 1 stabilization (R4)  
+> **Blocks:** Tasks 2, 4, 7
 
-## Description
-Phase 1 used a single note type. Phase 2 introduces visual distinction: LEFT notes are red (matching D key / left drum zone) and RIGHT notes are blue (matching K key / right drum zone). This allows the input manager to enforce side-specific hits.
+## Goal
+
+Give LEFT and RIGHT notes distinct, consistent visuals using one note scene and one note script.
+
+## Non-goals
+
+- Do not create `left_note.gd` or `right_note.gd`.
+- Do not create separate `left_note.tscn` / `right_note.tscn`; configure the existing scene at spawn.
+
+## Preconditions
+
+- Phase 1 stabilization gate passed.
+- `NoteBase` has a `side` property and `scenes/note.tscn` exists.
+
+## Files and Contracts
+
+- `scripts/gameplay/note_base.gd` — add a `set_side_visual()` helper or set color in `setup()`.
+- `scenes/note.tscn` — keep one `Body` ColorRect.
+- `scripts/gameplay/gameplay.gd` — set `Body.color` at spawn.
+
+Public API / data shape:
+
+~~~
+# In NoteBase
+func setup(p_side: String, p_time_ms: float, p_speed: float) -> void:
+    side = p_side
+    chart_time_ms = p_time_ms
+    note_speed = p_speed
+    _apply_side_visual()
+
+func _apply_side_visual() -> void:
+    var body: ColorRect = get_node_or_null("Body")
+    if body == null:
+        return
+    body.color = Color(0.90, 0.20, 0.20) if side == "left" else Color(0.20, 0.40, 0.90)
+~~~
+
+## Implementation Steps
+
+1. Add `_apply_side_visual()` to `NoteBase` and call it from `setup()`.
+2. Use red `Color(0.90, 0.20, 0.20)` for left and blue `Color(0.20, 0.40, 0.90)` for right.
+3. Keep the body size 40×40 and the collision shape 40×40.
+4. Remove any color logic from `gameplay.gd` that duplicates this; one source of truth.
+5. Optional: add a small white outline to both sides for readability on dark backgrounds.
 
 ## Acceptance Criteria
-- [ ] `left_note.tscn` is a `PackedScene` extending `note_base.gd`, colored red.
-- [ ] `right_note.tscn` is a `PackedScene` extending `note_base.gd`, colored blue.
-- [ ] Each note has a `side` property set to `"left"` or `"right"`.
-- [ ] Visual appearance: red circle for left, blue circle for right (or distinct shapes).
-- [ ] Both scenes are saved as `PackedScene` resources for runtime instantiation.
-- [ ] Notes still scroll right-to-left at the same speed as Phase 1.
 
-## Implementation Notes
-- Both scenes use the same `note_base.gd` script but with different visual children.
-- The note body can be a `ColorRect` or `CircleShape2D`-based node, colored accordingly.
-- Set `side = "left"` in the left note scene and `side = "right"` in the right note scene.
-- Keep size consistent with Phase 1 for uniform scrolling feel.
-- Consider slight size difference (e.g., left slightly larger) for visual distinction.
+- [ ] Left notes are red; right notes are blue.
+- [ ] The color is set from `side`, not from the chart dictionary.
+- [ ] Only one note scene and one note script exist.
+- [ ] Notes still reach the hit line at `chart_time_ms`.
 
-## Dependencies
-- Task 2 (Project Structure — from Phase 1)
-- Task 2 (Note Base Class — from Phase 1)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/gameplay/note_base.gd
+godot --headless --path . --quit-after 300
+~~~
+
+## Pitfalls
+
+- Do not duplicate the note script to change one color.
+- Do not use `modulate` on the root if the body color is already set; it double-tints.
+
+## Handoff
+
+Phase 6 Task 2 replaces the body visual with a paw-pad drawing but keeps `side` and the red/blue contract.

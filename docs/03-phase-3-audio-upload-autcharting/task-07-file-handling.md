@@ -1,28 +1,79 @@
-# Task 7 — File Handling & Format Conversion
+# Task 7 — File Handling and Format Conversion
 
-## Summary
-Implement file copying and format conversion — ensure uploaded audio files are safely stored in the project's assets directory in a playable format.
+> **Phase:** Phase 3 — Audio Upload & Auto-Charting  
+> **Status:** ⬜ TODO  
+> **Issue:** #75  
+> **Branch:** `feature/p3-task7-file-handling`  
+> **Depends on:** Tasks 3, 6  
+> **Blocks:** Task 8
 
-## Description
-Users upload audio files in various formats (MP3, OGG, WAV, FLAC, M4A). The game must copy the file to a safe location, convert to a Godot-playable format (OGG Vorbis) if necessary, and handle the file metadata (title, artist) for the beatmap.
+## Goal
+
+Copy uploads into `user://songs/`, validate size/extension, and convert OGG/MP3 to WAV for analysis when ffmpeg is available.
+
+## Non-goals
+
+- No pure-GDScript OGG/MP3 decoder.
+- No cloud storage.
+
+## Preconditions
+
+- Task 6 flow exists.
+- `ffmpeg` may or may not be installed; handle both.
+
+## Files and Contracts
+
+- `scripts/audio/audio_file_service.gd` — `class_name AudioFileService extends RefCounted`.
+
+Public API / data shape:
+
+~~~
+class_name AudioFileService
+extends RefCounted
+
+const MAX_BYTES: int = 100 * 1024 * 1024
+const SUPPORTED_EXTENSIONS: Array[String] = ["wav", "ogg", "mp3"]
+
+static func validate(path: String) -> String   # empty = ok
+static func copy_to_user_songs(path: String, slug: String) -> Dictionary
+# Returns {"ok": bool, "path": String, "error": String}
+static func ensure_wav_for_analysis(path: String) -> Dictionary
+# Returns {"ok": bool, "wav_path": String, "error": String}
+static func ffmpeg_available() -> bool
+~~~
+
+## Implementation Steps
+
+1. Create `user://songs/` with `DirAccess.make_dir_recursive_absolute`.
+2. `validate()` checks existence, extension, and size ≤ 100 MB; returns a human-readable error or empty string.
+3. `copy_to_user_songs()` sanitizes the slug, preserves the extension, copies with `FileAccess` read/write, and returns the new path.
+4. `ensure_wav_for_analysis()`: if the file is `.wav`, return it; otherwise check `ffmpeg_available()` and run `OS.execute("ffmpeg", ["-y", "-i", src, dst], output, true)`.
+5. If ffmpeg is unavailable or fails, return `ok=false` with: “Beat detection requires a WAV file. Please upload a WAV or install ffmpeg.”
+6. Do not delete the original upload; keep it for playback.
+7. Clean up partial `.tmp` files on failure.
 
 ## Acceptance Criteria
-- [ ] Uploaded files are copied to `user://songs/` directory (user data, not project).
-- [ ] Non-OGG files are converted to OGG Vorbis for Godot playback.
-- [ ] Original filename is preserved (with `.ogg` extension if converted).
-- [ ] File size checked: reject files > 100 MB with a clear error message.
-- [ ] Supported input formats: OGG, WAV, MP3, FLAC, M4A.
-- [ ] Output is always OGG Vorbis (Godot 4 native format, good compression).
-- [ ] Conversion progress reported to the upload wizard UI.
 
-## Implementation Notes
-- Use `DirAccess` to create the `user://songs/` directory.
-- For conversion: use Godot's `AudioServer` import pipeline or a command-line tool (e.g., `ffmpeg`) if available.
-- If no conversion library is available, only accept OGG/WAV natively and skip MP3/FLAC conversion for Phase 3.
-- Store original file path reference for potential re-import.
-- Use `FileAccess` for safe file I/O with error checking at each step.
-- Clean up temporary files after conversion.
+- [ ] WAV upload copies to `user://songs/` and analyzes directly.
+- [ ] OGG/MP3 with ffmpeg converts to a readable WAV.
+- [ ] OGG/MP3 without ffmpeg shows the actionable error.
+- [ ] Files > 100 MB are rejected before copying.
+- [ ] Unsupported extensions are rejected.
+- [ ] No partial files remain after a failed conversion.
 
-## Dependencies
-- Phase 3: Task 3 (Upload Wizard Scene)
-- Phase 3: Task 6 (Upload Wizard Logic)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/audio/audio_file_service.gd
+godot --headless --path . -s res://tools/tests/test_audio_file_service.gd
+~~~
+
+## Pitfalls
+
+- Do not use `res://` for uploads; exported builds cannot write there.
+- Do not assume ffmpeg exists on Android.
+- Do not use `DirAccess.copy()` for absolute paths without checking the return code.
+
+## Handoff
+
+Task 8 maps every failure to a user-facing message.

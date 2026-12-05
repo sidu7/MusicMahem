@@ -1,33 +1,81 @@
-# Task 8 — Cat SFX (Meows & Reactions)
+# Task 8 — Cat SFX
 
-## Summary
-Add cat-themed sound effects — meows, purrs, and reactions that play during gameplay for extra personality.
+> **Phase:** Phase 6 — Cat Theme & Polish  
+> **Status:** ⬜ TODO  
+> **Issue:** #100  
+> **Branch:** `feature/p6-task8-cat-sfx`  
+> **Depends on:** Task 7, Phase 5 Task 3  
+> **Blocks:** Task 11
 
-## Description
-Occasional cat sounds layer into the gameplay for charm: a happy meow on a perfect streak, a sleepy meow during pauses, or a surprised "nyan!" on a miss during a high combo. These are subtle easter eggs, not constant noise.
+## Goal
+
+Add optional, rate-limited cat reactions: a happy meow on milestones, a sleepy meow on pause, and a surprised nyan on a high-combo miss.
+
+## Non-goals
+
+- No voice acting.
+- No constant background meowing.
+
+## Preconditions
+
+- `AudioManager.play_sfx_by_name()` works.
+- `SaveManager` exposes `cat_sfx_enabled`.
+
+## Files and Contracts
+
+- `scripts/ui/cat_sfx.gd` — reaction controller.
+- `assets/sfx/meow_happy.wav`, `meow_sleepy.wav`, `nyan.wav`.
+- `tools/generate_placeholder_sfx.gd` — add the cat sounds.
+- `scenes/gameplay.tscn` — instance `CatSfx` under `UILayer`.
+
+Public API / data shape:
+
+~~~
+extends Node
+
+const MIN_INTERVAL_SEC: float = 3.0
+
+var _last_play_ms: int = 0
+
+func _ready() -> void
+func _on_combo_changed(new_combo: int) -> void
+func _on_judgment(kind: String) -> void
+func _can_play() -> bool
+func _play(name: String) -> void
+~~~
+
+## Implementation Steps
+
+1. Generate three short WAVs: `meow_happy` (rising 500→900 Hz, 250 ms), `meow_sleepy` (falling 400→250 Hz, 400 ms), `nyan` (two quick 700→1000 Hz sweeps, 300 ms).
+2. Create `cat_sfx.gd` and instance it under `UILayer` in the gameplay builder.
+3. Connect `ScoringSystem.combo_changed` and `judgment_emitted`.
+4. Happy meow at combo 10/25/50/100/200; nyan on a miss when the previous combo was ≥ 20; sleepy meow on pause.
+5. Respect `SaveManager.get_setting("cat_sfx_enabled", true)`; if false, return immediately.
+6. Rate-limit to one cat sound per 3 seconds.
+7. Skip missing files with a warning; do not crash.
+8. Do not play cat SFX during the rank screen or menus.
 
 ## Acceptance Criteria
-- [ ] A happy "nyan!" plays after a 20+ combo streak (once per song).
-- [ ] A purring sound plays during the pause menu.
-- [ ] A surprised meow plays on a miss when combo is 50+.
-- [ ] Cat sounds are short (0.2–0.5s) and don't interfere with music or hit SFX.
-- [ ] Cat SFX volume is independent and controllable via SFX slider.
-- [ ] At least 3 distinct cat sound variations available.
-- [ ] Cat sounds are optional — disabled if player finds them distracting (toggle in settings).
 
-## Implementation Notes
-- Reuse the `SFXPlayer` system from Task 7, add cat-specific players:
-  ```
-  ├── SFXCatHappy (AudioStreamPlayer)
-  ├── SFXCatPurr (AudioStreamPlayer)
-  └── SFXCatSurprised (AudioStreamPlayer)
-  ```
-- Trigger happy meow: in `scoring_system.gd`, when combo hits 20 (first time), emit a signal that triggers the cat SFX.
-- Trigger surprised meow: in the miss handler, if `combo >= 50`, play the surprised cat SFX.
-- Purr sound: play when pause menu opens, fade out when resume.
-- Cat SFX toggle in settings: `cat_sfx_enabled: bool` stored in `settings.json`.
-- Source SFX: free cat sounds or record your own!
+- [ ] Cat SFX play only when enabled.
+- [ ] No more than one cat sound per 3 seconds.
+- [ ] Milestone, high-combo miss, and pause reactions fire correctly.
+- [ ] Missing assets degrade gracefully.
+- [ ] Toggling the setting takes effect without a restart.
 
-## Dependencies
-- Phase 6: Task 7 (Hit SFX)
-- Phase 6: Task 3 (Combo Milestones)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/ui/cat_sfx.gd
+godot --headless --path . --quit-after 300
+~~~
+
+## Pitfalls
+
+- Do not play a meow on every hit; it becomes noise.
+- Do not read the setting once and cache it forever; read it at play time.
+- Do not use `res://` paths with `load()` before checking existence.
+
+## Handoff
+
+Task 11 verifies the toggle and rate limit.

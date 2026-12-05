@@ -1,29 +1,81 @@
-# Task 8 — Error Handling & Edge Cases
+# Task 8 — Error Handling and Edge Cases
 
-## Summary
-Implement error handling and edge case management for the entire upload and auto-charting pipeline.
+> **Phase:** Phase 3 — Audio Upload & Auto-Charting  
+> **Status:** ⬜ TODO  
+> **Issue:** #76  
+> **Branch:** `feature/p3-task8-error-handling`  
+> **Depends on:** Tasks 1–7  
+> **Blocks:** Phase 4
 
-## Description
-Users will upload files in unexpected formats, with corrupted data, extremely short or long durations, silence, or unusual BPM ranges. This task ensures the system handles all such cases gracefully without crashing or leaving the UI in a broken state.
+## Goal
+
+Handle bad uploads, short/long songs, silence, duplicates, disk errors, and cancellation without crashing or dead-ending the UI.
+
+## Non-goals
+
+- No retry queue.
+- No crash reporting service.
+
+## Preconditions
+
+- Upload wizard and file service exist.
+
+## Files and Contracts
+
+- `scripts/ui/upload_wizard.gd` — error paths.
+- `scripts/audio/audio_file_service.gd` — validation errors.
+
+Public API / data shape:
+
+~~~
+func _show_error(title: String, message: String) -> void:
+    error_dialog.title = title
+    error_dialog.dialog_text = message
+    error_dialog.popup_centered()
+
+# Error cases to handle:
+# - corrupt/invalid audio
+# - duration < 5 s
+# - duration > 30 min
+# - no beats detected
+# - duplicate file name
+# - disk full / permission denied
+# - cancelled detection
+# - unsupported format
+~~~
+
+## Implementation Steps
+
+1. Add `_show_error()` and route every failure through it.
+2. Validate duration after loading: < 5 s → warning; > 30 min → warning with “continue anyway” or cancel.
+3. If detection returns fewer than 4 beats, show “No clear beats detected. Try a different song or use the editor.”
+4. On duplicate target filename, ask overwrite/rename; never silently overwrite.
+5. Check every `FileAccess`/`DirAccess` return code and show a system error on failure.
+6. On cancel, stop the detector, clear the progress bar, and return to the difficulty step.
+7. Log every error with `push_warning`/`push_error` and the file path.
+8. After any error, re-enable Continue/Back and keep the wizard on a valid step.
 
 ## Acceptance Criteria
-- [ ] Corrupt/invalid audio file → error dialog with friendly message, returns to Step 1.
-- [ ] Audio file < 5 seconds → warning that the song may be too short to chart.
-- [ ] Audio file > 30 minutes → warning and option to skip auto-charting.
-- [ ] File with no detectable beats → error dialog suggesting the user try a different song or use the editor.
-- [ ] File already exists (duplicate upload) → prompt to overwrite or choose a different name.
-- [ ] Disk full or permission error during save → system error dialog, no crash.
-- [ ] Thread crash during detection → catches exception, shows error, returns to Step 1.
-- [ ] All errors logged to Godot's output console with context.
 
-## Implementation Notes
-- Wrap all file I/O in `try/catch` (use `if not FileAccess.file_exists(...)` checks).
-- Use `push_error()` and `push_warning()` for console logging.
-- Error dialog: create a reusable `_show_error(title: String, message: String)` method.
-- Validate file extension before attempting to open.
-- Check `DirAccess.dir_exists_absolute("user://songs/")` and create if missing.
-- For beat detection edge cases: if `beats.size() < 4`, show a specific "no beats detected" message.
-- Consider adding a "log file" feature for debugging user-reported issues.
+- [ ] Every listed error shows a friendly dialog and leaves the wizard usable.
+- [ ] No crash on corrupt, empty, short, long, or silent files.
+- [ ] Cancellation never saves a partial beatmap.
+- [ ] Duplicate upload does not overwrite without confirmation.
+- [ ] Errors are logged with context.
 
-## Dependencies
-- All Phase 3 tasks (8, 7, 6, 5, 4, 2, 1)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/ui/upload_wizard.gd
+godot --headless --path . --quit-after 300
+~~~
+
+## Pitfalls
+
+- GDScript has no `try/catch`; check `Error` returns and nulls.
+- Do not leave the progress bar at 100% after a failure.
+- Do not change scenes on error; return to the wizard step.
+
+## Handoff
+
+Phase 4 editor can assume a valid `Beatmap`; upload errors never reach it.

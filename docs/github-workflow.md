@@ -70,14 +70,32 @@ One milestone per phase with a target due date:
 
 ## Issue Mapping
 
-Every task doc in `docs/<phase-folder>/task-NN-<slug>.md` has a corresponding GitHub Issue:
+The **canonical issue set is #53–#103**:
 
-- **Issue title format**: `[<phase-folder>] <Task Title>` (e.g., `[01-phase-1-core-gameplay] Input Manager`)
-- **Issue body**: Auto-populated from the task doc with Summary, Acceptance Criteria, Dependencies, and a source link back to the task file.
-- **Labels**: Each issue receives its phase label (`phase-1` … `phase-6`) and an appropriate category label (`core`, `gameplay`, `audio`, `ui`, `polish`, `bug`).
-- **Milestone**: Assigned to the matching phase milestone.
+| Phase | Issues |
+|-------|--------|
+| Phase 1 — Core Gameplay | #53–#61 |
+| Phase 2 — Two-Zone Polish | #62–#69 |
+| Phase 3 — Audio Upload & Auto-Charting | #70–#76 |
+| Phase 4 — Beatmap Editor | #77–#85 |
+| Phase 5 — Menu System & Persistence | #86–#92 |
+| Phase 6 — Cat Theme & Polish | #93–#103 |
 
-When a new task needs to be tracked, create a GitHub Issue using the `new-task.md` template and link it to the corresponding task doc in `docs/`.
+- **Issue title format**: `[<phase-folder>] <Task Title>` (e.g., `[01-phase-1-core-gameplay] Scoring System`).
+- **Issue body**: Summary, Acceptance Criteria, Dependencies, and a source link back to the task file.
+- **Labels**: one `phase-N` plus one category (`core`, `gameplay`, `audio`, `ui`, `polish`, `bug`).
+- **Milestone**: the matching phase milestone.
+- **Do not create a second issue for a task that already has one.**
+
+Known gaps (do not create issues without human approval):
+
+| Task | Handling |
+|------|----------|
+| Phase 1 — Input Manager | No dedicated issue; track under the stabilization gate. |
+| Phase 3 — Upload Wizard Logic | Track under #75 (file handling) or #72 (wizard scene). |
+| Phase 5 — Song Browser | Track under #86 (main menu) or #90 (high scores). |
+
+Older issues **#1–#10** are the closed Phase 1 originals. Issues **#11–#52** are duplicates from the first generation pass; close them as duplicates only after explicit human approval.
 
 ---
 
@@ -102,23 +120,36 @@ Follow this cycle for every task:
    git pull origin main
    git checkout -b feature/pN-taskM-short-title
    ```
-3. **Implement** — follow AGENTS.md sections 2–4 (scene architecture, GDScript idioms, MCP verification loop).
-4. **Self-test**:
-   - Run Godot headless syntax check: `godot --headless --check-only -s <path_to_script>.gd`
-   - Run the project headlessly to catch null references or scene root crashes.
-5. **Commit** (use conventional commits format):
+3. **Implement** — follow AGENTS.md sections 2–4 and `docs/00-project-contracts.md`.
+4. **Self-test** (from the project root):
+   - Syntax check every changed script:
+     `godot --headless --path . --check-only -s res://scripts/<path>.gd`
+   - Rebuild any changed scene from its builder:
+     `godot --headless --path . -s res://tools/builders/<scene>_builder.gd`
+   - Run the project for a bounded number of frames:
+     `godot --headless --path . --quit-after 180`
+   - Run the matching headless test under `res://tools/tests/` for timing, scoring, persistence, or data-model changes.
+   - Confirm no `SCRIPT ERROR`, `ERROR:`, `Parse Error`, or null-instance messages. A clean banner alone is not proof; check for expected output.
+5. **Update status** — check off acceptance criteria in the task doc, update the phase `README.md`, and add the verification commands/output to the issue.
+6. **Commit** (use conventional commits format):
    ```powershell
    git add .
    git commit -m "feat: brief description of change"
    ```
-6. **Push & create PR**:
+7. **Push & create PR** (requires human approval):
    ```powershell
    git push origin feature/pN-taskM-short-title
-   gh pr create --title "feat: brief description" --body "Closes #<issue-number>" --label phase-N
+   gh pr create --title "feat: brief description" --body-file <temp-file> --label phase-N
    ```
-   The PR auto-populates the review checklist from `.github/pull_request_template.md`.
-7. **Squash-merge** to `main` after confirming all acceptance criteria are met.
-8. **Cleanup**:
+   The PR body must include:
+   - **Summary**: one-line description.
+   - **Changes**: bullet list of files/directories.
+   - **Acceptance Criteria**: checklist from the task doc with `[x]`.
+   - **Verification**: exact commands run and their result.
+   - **Source**: path to the task doc.
+   - **Closing reference**: `Closes #<issue-number>` at the end.
+8. **Squash-merge** to `main` after confirming all acceptance criteria are met (requires human approval).
+9. **Cleanup**:
    ```powershell
    git checkout main
    git branch -d feature/pN-taskM-short-title
@@ -131,9 +162,10 @@ Follow this cycle for every task:
 All PRs must pass the checklist in `.github/pull_request_template.md`:
 
 - [ ] All acceptance criteria from the linked task doc are met
-- [ ] No Godot headless syntax errors (`godot --headless --check-only`)
-- [ ] Scene runs without null reference crashes (tested headlessly)
-- [ ] Changes are consistent with AGENTS.md directives (Godot 4.x idioms)
+- [ ] No Godot headless syntax errors (`godot --headless --path . --check-only -s <script>`)
+- [ ] No `SCRIPT ERROR`, `ERROR:`, or null-instance messages in `godot --headless --path . --quit-after 180`
+- [ ] Scene changes were rebuilt from a builder and verified in the saved `.tscn`
+- [ ] Changes are consistent with AGENTS.md and `docs/00-project-contracts.md` (Godot 4.7 idioms)
 
 **Review expectations:**
 - Every PR closes a specific issue (`Closes #<number>`).
@@ -155,6 +187,21 @@ Bugs are tracked using the `bug-report.md` template:
    git commit -m "fix: resolve crash when player hits note off-screen"
    ```
 4. **PR**: Close the bug issue with `Closes #<number>`.
+
+---
+
+## Human Approval Gates
+
+Always consult the user before performing any of these actions, and wait for explicit approval:
+
+| Action | Where it happens |
+|--------|------------------|
+| Create a Git branch | Per-Task Implementation Cycle, step 2 |
+| Create a GitHub Issue | Issue Mapping / Bug Report Workflow |
+| Create a Pull Request | Per-Task Implementation Cycle, step 7 |
+| Merge a Pull Request | Per-Task Implementation Cycle, step 8 |
+
+Present the plan first: branch name, issue title/labels, PR title/body, or merge target. Proceed only after the user says `yes`, `approved`, or equivalent.
 
 ---
 

@@ -9,6 +9,8 @@ signal score_changed(new_score: int)
 signal combo_changed(new_combo: int)
 ## Emitted when a new max combo is reached.
 signal max_combo_reached(max_combo: int)
+## Emitted with the judgment kind ("perfect" | "good" | "miss").
+signal judgment_emitted(kind: String)
 
 
 ## Score values.
@@ -29,8 +31,6 @@ var _misses: int = 0
 
 
 ## Get the current accuracy (0.0–1.0).
-## accuracy = (sum of hit values) / (300 × total notes).
-## Returns 1.0 if no notes have been processed.
 func get_accuracy() -> float:
 	var total_notes: int = _perfects + _goods + _misses
 	if total_notes == 0:
@@ -39,30 +39,51 @@ func get_accuracy() -> float:
 	return float(total_hit_value) / (MAX_SCORE_VALUE * total_notes)
 
 
-## Register a perfect hit.
+## Get the performance rank based on accuracy.
+func get_rank() -> String:
+	var acc: float = get_accuracy()
+	if acc >= 0.95:
+		return "S"
+	elif acc >= 0.80:
+		return "A"
+	elif acc >= 0.65:
+		return "B"
+	elif acc >= 0.50:
+		return "C"
+	else:
+		return "D"
+
+
+## Register a perfect hit. First hit sets combo = 1; subsequent hits increment.
 func perfect_hit() -> void:
 	_perfects += 1
 	score += PERFECT_SCORE
-	if combo > 0:
+	if combo == 0:
+		combo = 1
+	else:
 		combo += 1
-		if combo > max_combo:
-			max_combo = combo
-			max_combo_reached.emit(max_combo)
+	if combo > max_combo:
+		max_combo = combo
+		max_combo_reached.emit(max_combo)
 	combo_changed.emit(combo)
 	score_changed.emit(score)
+	judgment_emitted.emit("perfect")
 
 
-## Register a good hit.
+## Register a good hit. First hit sets combo = 1; subsequent hits increment.
 func good_hit() -> void:
 	_goods += 1
 	score += GOOD_SCORE
-	if combo > 0:
+	if combo == 0:
+		combo = 1
+	else:
 		combo += 1
-		if combo > max_combo:
-			max_combo = combo
-			max_combo_reached.emit(max_combo)
+	if combo > max_combo:
+		max_combo = combo
+		max_combo_reached.emit(max_combo)
 	combo_changed.emit(combo)
 	score_changed.emit(score)
+	judgment_emitted.emit("good")
 
 
 ## Register a miss. Resets combo to 0.
@@ -70,6 +91,7 @@ func miss() -> void:
 	_misses += 1
 	combo = 0
 	combo_changed.emit(combo)
+	judgment_emitted.emit("miss")
 
 
 ## Reset all stats to initial values.
@@ -94,4 +116,5 @@ func get_results() -> Dictionary:
 		"goods": _goods,
 		"misses": _misses,
 		"accuracy": get_accuracy(),
+		"rank": get_rank(),
 	}

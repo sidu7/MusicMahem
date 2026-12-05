@@ -18,7 +18,16 @@ func _build_note_base_scene() -> void:
 	# Root node with note_base script.
 	var root := Node2D.new()
 	root.name = "NoteBase"
-	root.set_script(preload("res://scripts/core/note_base.gd"))
+	root.set_script(preload("res://scripts/gameplay/note_base.gd"))
+
+	# Visual body (white note).
+	var body := ColorRect.new()
+	body.name = "Body"
+	body.color = Color(0.9, 0.2, 0.2, 1.0)
+	body.position = Vector2(-20.0, -20.0)
+	body.size = Vector2(40.0, 40.0)
+	root.add_child(body)
+	body.owner = root
 
 	# Default collision shape (40x40).
 	var shape := RectangleShape2D.new()

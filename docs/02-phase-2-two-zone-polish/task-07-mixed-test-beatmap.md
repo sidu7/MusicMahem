@@ -1,39 +1,77 @@
 # Task 7 — Mixed Test Beatmap
 
-## Summary
-Create a hardcoded beatmap with mixed LEFT/RIGHT notes for thorough testing of the two-zone gameplay.
+> **Phase:** Phase 2 — Two-Zone Polish  
+> **Status:** ⬜ TODO  
+> **Issue:** #68  
+> **Branch:** `feature/p2-task7-mixed-beatmap`  
+> **Depends on:** Tasks 1–2  
+> **Blocks:** Task 8
 
-## Description
-Phase 1 used a simple single-side test chart. Phase 2 requires a more complex beatmap that alternates between LEFT and RIGHT notes at varying intervals, including double hits (simultaneous left+right) and rapid sequences.
+## Goal
+
+Create a deterministic mixed chart for testing doubles, rapid sequences, and side routing.
+
+## Non-goals
+
+- No JSON beatmap model; Phase 3.
+- No editor; Phase 4.
+
+## Preconditions
+
+- Gameplay accepts an `Array[Dictionary]` chart.
+- Hit evaluation is side-aware.
+
+## Files and Contracts
+
+- `scripts/gameplay/test_chart_mixed.gd` — returns `Array[Dictionary]`.
+- `scripts/gameplay/gameplay.gd` — optional `use_mixed_chart` export.
+
+Public API / data shape:
+
+~~~
+# Each entry has exactly two keys: time (int ms) and side ("left"|"right").
+# A double is two entries with the same time and different sides.
+[
+    {"time": 1000, "side": "left"},
+    {"time": 1500, "side": "right"},
+    {"time": 2000, "side": "left"},
+    {"time": 2000, "side": "right"},  # double
+    {"time": 2300, "side": "left"},
+    {"time": 2400, "side": "right"},
+    {"time": 2500, "side": "left"},
+]
+~~~
+
+## Implementation Steps
+
+1. Create at least 30 entries spanning 10–15 seconds.
+2. Alternate left/right for the basic pattern.
+3. Add at least 3 doubles as separate entries with the same `time`.
+4. Add at least 2 rapid sequences of 3+ notes within 500 ms.
+5. Sort by `time`; keep entries as dictionaries with exactly `time` and `side`.
+6. Add a `get_mixed_chart() -> Array[Dictionary]` function that returns a duplicate.
+7. Wire `gameplay.gd` to use it when `use_mixed_chart` is true.
 
 ## Acceptance Criteria
-- [ ] `test_beatmap_mixed.gd` (or embedded array) contains at least 30 notes.
-- [ ] Notes alternate between LEFT and RIGHT sides.
-- [ ] Includes at least 3 double-note entries (simultaneous left + right).
-- [ ] Includes at least 2 rapid sequences (3+ notes within 500ms).
-- [ ] Time range: 10 seconds of notes (for quick testing).
-- [ ] Chart can be loaded by `gameplay.gd` as an alternative to the Phase 1 test chart.
 
-## Implementation Notes
-- Format as an array of dictionaries:
-  ```gdscript
-  var mixed_chart: Array[Dictionary] = [
-      {"time": 1000, "side": "left"},
-      {"time": 1500, "side": "right"},
-      {"time": 2000, "side": "left", "side": "right"},  # double note
-      {"time": 2500, "side": "left"},
-      {"time": 2500, "side": "right"},  # same time = double
-      {"time": 3000, "side": "right"},
-      {"time": 3100, "side": "left"},
-      {"time": 3200, "side": "right"},  # rapid sequence
-      {"time": 3300, "side": "left"},
-      {"time": 3400, "side": "right"},
-  ]
-  ```
-- `gameplay.gd` should accept a chart parameter to swap test charts.
-- Use this chart for manual QA testing of side-aware input, drum animation, hit effects, and combo tracking.
+- [ ] Chart has ≥ 30 notes and is sorted.
+- [ ] At least 3 doubles exist (same time, different side).
+- [ ] At least 2 rapid sequences exist.
+- [ ] No dictionary has duplicate `side` keys.
+- [ ] Gameplay can load the chart without errors.
 
-## Dependencies
-- Phase 1: Task 3 (Gameplay Loop)
-- Phase 2: Task 1 (Left/Right Note Types)
-- Phase 2: Task 2 (Side-Aware Input Manager)
+## Verification
+
+~~~
+godot --headless --path . --check-only -s res://scripts/gameplay/test_chart_mixed.gd
+godot --headless --path . --quit-after 600
+~~~
+
+## Pitfalls
+
+- Do not write `{"time": 2000, "side": "left", "side": "right"}`; the second key overwrites the first.
+- Do not use floats for `time`; use int milliseconds.
+
+## Handoff
+
+Phase 2 Task 8 uses this chart for the full-song test; Phase 3 replaces it with generated charts.
