@@ -9,7 +9,7 @@
 | Phase | Code present | Acceptance verified | Status | Gate |
 |-------|--------------|---------------------|--------|------|
 | Phase 1 — Core Gameplay | Yes, all 10 files + stabilization fixes | **Yes** (53/53 validator checks + full headless playthrough) | ✅ Done | **PASSED 2026-12-05** |
-| Phase 2 — Two-Zone Polish | No | No | 🟡 In progress (task 1/8 done) | Unblocked — Phase 1 gate passed |
+| Phase 2 — Two-Zone Polish | No | No | 🟡 In progress (task 2/8 done) | Unblocked — Phase 1 gate passed |
 | Phase 3 — Upload & Auto-Charting | No | No | ⬜ Not started | Blocked by Phase 2 gate |
 | Phase 4 — Beatmap Editor | No | No | ⬜ Not started | Blocked by Phase 3 gate |
 | Phase 5 — Menus & Persistence | No | No | ⬜ Not started | Blocked by Phase 4 gate |
