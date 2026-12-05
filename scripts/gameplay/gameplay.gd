@@ -7,6 +7,8 @@ extends Node2D
 const _GameConstants = preload("res://scripts/core/game_constants.gd")
 const _NoteBase = preload("res://scripts/gameplay/note_base.gd")
 const _DrumVisual = preload("res://scripts/ui/drum_visual.gd")
+const _HitEffectScene = preload("res://scenes/hit_effect.tscn")
+const _HitEffectScript = preload("res://scripts/gameplay/hit_effect.gd")
 ## Note positions are computed from chart time, never accumulated with delta.
 
 
@@ -81,6 +83,9 @@ var _chart: Array[Dictionary] = [
 ## Drum visual (drum_visual.gd) — flashes the hit half via flash(side).
 ## Null when this script runs detached (e.g. headless hit-eval tests).
 @onready var drum: _DrumVisual = get_node_or_null("Drum") as _DrumVisual
+## Effects container (contract: direct child of root) — hit effects are
+## parented here. Null when this script runs detached (headless tests).
+@onready var effects: Node2D = get_node_or_null("Effects") as Node2D
 
 
 # --- Lifecycle ---
@@ -294,8 +299,25 @@ func _on_note_hit(note: _NoteBase) -> void:
 	# mark_hit()), so misses never flash. Null-guarded for detached tests.
 	if drum != null:
 		drum.flash(note.side)
+	# Phase 2 Task 4: spawn the expanding ring at the hit zone for the hit
+	# note's side. Misses never reach this handler, so no ring on a miss.
+	_spawn_hit_effect(note.side)
 	score_changed.emit(ScoringSystem.score)
 	combo_changed.emit(ScoringSystem.combo)
+
+
+## Spawn a hit effect (expanding ring) under the Effects container at the
+## contract hit-zone position, colored by the hit note's side. The effect
+## frees itself when its animation completes (no node accumulation).
+func _spawn_hit_effect(side: String) -> void:
+	if effects == null:
+		return
+	var fx: _HitEffectScript = _HitEffectScene.instantiate() as _HitEffectScript
+	if fx == null:
+		printerr("[Gameplay] Failed to instantiate hit effect scene.")
+		return
+	fx.setup(side)
+	effects.add_child(fx)
 
 
 func _on_note_miss(note: _NoteBase) -> void:
