@@ -9,6 +9,8 @@ const _NoteBase = preload("res://scripts/gameplay/note_base.gd")
 const _DrumVisual = preload("res://scripts/ui/drum_visual.gd")
 const _HitEffectScene = preload("res://scenes/hit_effect.tscn")
 const _HitEffectScript = preload("res://scripts/gameplay/hit_effect.gd")
+## Rank screen shown when the song finishes (Phase 2 Task 6, Issue #67).
+const _RankScreenScene = preload("res://scenes/rank_screen.tscn")
 ## Note positions are computed from chart time, never accumulated with delta.
 
 
@@ -16,6 +18,10 @@ const _HitEffectScript = preload("res://scripts/gameplay/hit_effect.gd")
 signal score_changed(new_score: int)
 ## Emitted when the player's combo changes.
 signal combo_changed(new_combo: int)
+## Emitted when the song finishes, with the final results dictionary from
+## ScoringSystem.get_results() (contract: Phase 1 Task 3). The rank screen
+## (Phase 2 Task 6) is shown with these results; Phase 5 adds high-score flow.
+signal game_finished(results: Dictionary)
 
 
 ## Game states.
@@ -148,12 +154,20 @@ func pause_game() -> void:
 
 
 func finish_game() -> void:
-	"""Transition to finished state."""
+	"""Transition to finished state and show the rank screen (Phase 2 Task 6)."""
 	_game_state = GameState.FINISHED
 	set_process(false)
 	# R5: stop the song clock when the game finishes.
 	AudioManager.stop()
-	print("[Gameplay] Game finished. Results: %s" % ScoringSystem.get_results())
+	# Unpause the tree if the game finished while paused, so the rank screen
+	# is interactive (task-06 spec).
+	if get_tree().paused:
+		get_tree().paused = false
+	var results: Dictionary = ScoringSystem.get_results()
+	print("[Gameplay] Game finished. Results: %s" % results)
+	# Notify listeners with the final results (contract: game_finished).
+	game_finished.emit(results)
+	_show_rank_screen(results)
 	# Auto-exit headless test runs after the game finishes.
 	# Windowed runs stay open so results can be inspected.
 	if DisplayServer.get_name() == "headless":
@@ -163,6 +177,17 @@ func finish_game() -> void:
 		t.one_shot = true
 		t.timeout.connect(func(): get_tree().quit(0))
 		t.start()
+
+
+## Instantiate the rank screen under UILayer (CanvasLayer, so the full-rect
+## Control resolves against the viewport) and populate it with the final
+## results (Phase 2 Task 6, Issue #67).
+func _show_rank_screen(results: Dictionary) -> void:
+	var ui_layer: CanvasLayer = $UILayer
+	var rank_screen: Control = _RankScreenScene.instantiate()
+	rank_screen.name = "RankScreen"
+	ui_layer.add_child(rank_screen)
+	rank_screen.show_results(results)
 
 
 # --- Main loop ---

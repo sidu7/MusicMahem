@@ -1,0 +1,76 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/rank_screen.gd" id="1_8fcbu"]
+
+[node name="RankScreen" type="Control" unique_id=309367011]
+layout_mode = 3
+anchors_preset = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1_8fcbu")
+
+[node name="DimOverlay" type="ColorRect" parent="." unique_id=824075090]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.6)
+
+[node name="Panel" type="Panel" parent="." unique_id=1071253598]
+layout_mode = 0
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -170.0
+offset_top = -150.0
+offset_right = 170.0
+offset_bottom = 150.0
+
+[node name="RankLabel" type="Label" parent="Panel" unique_id=1570053846]
+layout_mode = 0
+offset_left = 10.0
+offset_top = 10.0
+offset_right = -10.0
+offset_bottom = 100.0
+theme_override_font_sizes/font_size = 64
+text = "S"
+horizontal_alignment = 1
+
+[node name="ScoreLabel" type="Label" parent="Panel" unique_id=1576428925]
+layout_mode = 0
+offset_left = 10.0
+offset_top = 105.0
+offset_right = -10.0
+offset_bottom = 140.0
+theme_override_font_sizes/font_size = 24
+text = "Score: 0"
+horizontal_alignment = 1
+
+[node name="StatsLabel" type="Label" parent="Panel" unique_id=592371191]
+layout_mode = 0
+offset_left = 10.0
+offset_top = 145.0
+offset_right = -10.0
+offset_bottom = 215.0
+theme_override_font_sizes/font_size = 18
+text = "Max Combo: 0
+Perfect: 0   Good: 0   Miss: 0"
+horizontal_alignment = 1
+
+[node name="AccuracyLabel" type="Label" parent="Panel" unique_id=1897324876]
+layout_mode = 0
+offset_left = 10.0
+offset_top = 220.0
+offset_right = -10.0
+offset_bottom = 250.0
+theme_override_font_sizes/font_size = 22
+text = "Accuracy: 100.0%"
+horizontal_alignment = 1
+
+[node name="BackButton" type="Button" parent="Panel" unique_id=1112679256]
+layout_mode = 0
+offset_left = -60.0
+offset_top = 255.0
+offset_right = 60.0
+offset_bottom = 290.0
+text = "Back"
