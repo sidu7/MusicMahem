@@ -106,16 +106,18 @@ Resolve doc conflicts in this order (highest first):
 - **Templates:** `.github/ISSUE_TEMPLATE/new-task.md`, `bug-report.md`, `.github/pull_request_template.md`.
 
 ### 7.2 Per-Task Implementation Cycle
+> **Full autonomy:** The agent runs the entire cycle — branch, implement, verify, commit, push, PR, squash-merge, cleanup — without pausing for human approval.
+
 1. **Locate issue:** `gh issue list --label "phase-N" --limit 50` and read both the issue and task doc.
-2. **Branch** *(Approval Gate)* — never commit to `main`:
+2. **Branch** — never commit to `main`:
    `git checkout main && git pull origin main && git checkout -b feature/pN-taskM-short-title`
 3. **Implement:** Follow Sections 2–4 and `docs/00-project-contracts.md`.
 4. **Verify:** Run the full Section 5 Verification Loop.
 5. **Update status:** Check off task doc criteria, update phase `README.md`, and post verification output to the GitHub issue (keep `IN PROGRESS` if verification fails).
 6. **Commit:** Conventional commits (`feat: ...` for tasks, `fix: ...` for bugs).
-7. **Push & PR** *(Approval Gate)*:
+7. **Push & PR**:
    Write PR body to a temp file (delete after merge) with: **Summary**, **Changes**, **Acceptance Criteria** (`[x]`), **Verification** (exact commands + output), **Source** (task doc path), and `Closes #<issue-number>`.
    `git push origin <branch> && gh pr create --title "<type>: <desc>" --body-file <temp-file> --label phase-N`
    *(Tag all relevant `phase-N` labels if spanning phases; ensure `.github/pull_request_template.md` checks pass.)*
-8. **Squash-merge** *(Approval Gate)* to `main`.
+8. **Squash-merge** to `main`.
 9. **Cleanup:** `git checkout main && git branch -d <branch>`.
