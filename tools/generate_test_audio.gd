@@ -1,7 +1,10 @@
-## Test audio generator: 120 BPM click track.
-## Synthesizes a 20-second, 44.1 kHz mono 16-bit WAV with a click on every
-## beat (0.5 s interval). Downbeats (every 4th beat) are louder and higher
-## pitched so chart alignment can be verified by ear and by eye.
+## Test audio generator: 120 BPM click track (Phase 2 Task 8).
+## Synthesizes a 60-second, 44.1 kHz mono 16-bit WAV with a click on every
+## beat (0.5 s interval). The first click lands at 1000 ms so the song clock
+## has a clean lead-in before the first beat; clicks span 1000–59500 ms
+## (118 clicks total, the last one 500 ms before the file ends). Downbeats
+## (every 4th click) are louder and higher pitched so chart alignment can be
+## verified by ear and by eye.
 ##
 ## Writes the RIFF/WAVE container manually because ResourceSaver cannot
 ## serialize AudioStreamWAV to .wav outside the export pipeline.
@@ -12,8 +15,10 @@ extends SceneTree
 
 const BPM: int = 120
 const SAMPLE_RATE: int = 44100
-const DURATION_S: float = 20.0
+const DURATION_S: float = 60.0
 const CLICK_S: float = 0.04
+## First click offset (ms). Beats run from here to just before the end.
+const FIRST_CLICK_MS: int = 1000
 const OUTPUT_PATH: String = "res://assets/audio/test_120bpm.wav"
 
 
@@ -32,9 +37,12 @@ func _init() -> void:
 		push_error("[generate_test_audio] Written file failed to load back as AudioStreamWAV")
 		quit(1)
 		return
-	var beats: int = int(DURATION_S * BPM / 60.0)
-	print("[generate_test_audio] Wrote %s (%.1fs, %d Hz, mono 16-bit, %d beats)" % [
-		OUTPUT_PATH, stream.get_length(), SAMPLE_RATE, beats])
+	# Clicks strictly inside the file: the synth loop stops at total_samples,
+	# so a click landing exactly at DURATION is never written.
+	var beats: int = int((DURATION_S * 1000.0 - FIRST_CLICK_MS) / (60000.0 / BPM))
+	print("[generate_test_audio] Wrote %s (%.1fs, %d Hz, mono 16-bit, %d clicks at %d–%d ms)" % [
+		OUTPUT_PATH, stream.get_length(), SAMPLE_RATE, beats,
+		FIRST_CLICK_MS, FIRST_CLICK_MS + (beats - 1) * int(60000 / BPM)])
 	quit(0)
 
 
@@ -43,11 +51,14 @@ func _synthesize_pcm() -> PackedByteArray:
 	var total_samples: int = int(DURATION_S * float(SAMPLE_RATE))
 	var click_samples: int = int(CLICK_S * float(SAMPLE_RATE))
 	var beat_samples: int = int(beat_interval_s * float(SAMPLE_RATE))
+	var first_click_samples: int = int(FIRST_CLICK_MS / 1000.0 * float(SAMPLE_RATE))
 
+	# PackedByteArray.resize() zero-fills, so everything before the first
+	# click and between clicks is silence.
 	var data: PackedByteArray = PackedByteArray()
 	data.resize(total_samples * 2)
 
-	var pos: int = 0
+	var pos: int = first_click_samples
 	var beat_index: int = 0
 	while pos < total_samples:
 		var is_downbeat: bool = beat_index % 4 == 0

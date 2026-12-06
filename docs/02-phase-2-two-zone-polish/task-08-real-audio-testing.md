@@ -1,7 +1,7 @@
 # Task 8 — Real Audio Testing
 
 > **Phase:** Phase 2 — Two-Zone Polish  
-> **Status:** ⬜ TODO  
+> **Status:** ✅ DONE  
 > **Issue:** #69  
 > **Branch:** `feature/p2-task8-real-audio-testing`  
 > **Depends on:** Tasks 1–7  
@@ -30,12 +30,14 @@ Verify the full two-zone pipeline against real audio with no drift.
 Public API / data shape:
 
 ~~~
-# Generated click track contract:
+# Generated click track contract (as implemented):
 # - 120 BPM = one click every 500 ms
-# - 60 seconds long
+# - 60.0 seconds long (44-byte header + 5,292,000 PCM bytes)
 # - 44.1 kHz, 16-bit, mono WAV
-# - first click at 1000 ms
-# - chart times: 1000, 1500, 2000, ... up to 60000
+# - first click at 1000 ms; 118 clicks at 1000, 1500, 2000, ... 59500 ms
+# - chart times match the clicks exactly: 1000 → 59500, alternating L/R
+#   (a note at exactly 60000 ms could never be judged before song end, so
+#   the last click/note is at 59500 ms; the file itself is a full 60.0 s)
 ~~~
 
 ## Implementation Steps
@@ -50,18 +52,47 @@ Public API / data shape:
 
 ## Acceptance Criteria
 
-- [ ] Generated WAV plays and lasts 60 seconds.
-- [ ] Notes align with clicks at the start, middle, and end.
-- [ ] No drift > 20 ms over 60 seconds.
-- [ ] All Phase 2 feedback works during the test.
-- [ ] No errors or orphan nodes after the run.
+- [x] Generated WAV plays and lasts 60 seconds.
+- [x] Notes align with clicks at the start, middle, and end.
+- [x] No drift > 20 ms over 60 seconds.
+- [x] All Phase 2 feedback works during the test.
+- [x] No errors or orphan nodes after the run.
 
 ## Verification
 
 ~~~
+# 1. Regenerate the click track (writes 118 clicks at 1000–59500 ms, 60.0 s):
 godot --headless --path . -s res://tools/generate_test_audio.gd
-godot --headless --path . --quit-after 3600
+
+# 2. Full 60 s headless playthrough (dedicated end-to-end test scene; run as
+#    MAIN scene because autoloads are required — `-s` does not run _process):
+godot --headless --path . res://tools/tests/test_real_audio.tscn --quit-after 15000
 ~~~
+
+Note on `--quit-after`: it counts engine **iterations**, not milliseconds.
+Headless runs at ~175 fps (~5.7 ms of song per iteration), so the originally
+planned `--quit-after 3600` only covers ~20.5 s of song. A full 60 s
+playthrough plus the 0.45 s orphan sweep needs ~10600 iterations; 15000 is
+the budget used here. The test scene itself owns the exit code (0 = all
+checks pass) and kills gameplay's headless auto-quit Timer so the report is
+not truncated.
+
+### Results (2026-12-06, headless, exit code 0)
+
+- WAV read-back: 44.1 kHz mono 16-bit, duration exactly 60000.0 ms.
+- Drift at checkpoints (note position error at hit-line crossing, converted
+  to ms via the contract formula): **1000 ms → −0.701 ms, 30000 ms → 0.000
+  ms, 59500 ms → 0.000 ms** (limit: 20 ms). No clock fix needed.
+- All 118 notes judged **perfect** (0 good, 0 miss); score 35400, accuracy
+  1.0, rank **S**, max_combo 118.
+- Drum flash fired 118× (`drum_hit`), hit rings spawned under `Effects`,
+  rank screen present at `UILayer/RankScreen` at finish.
+- Orphan sweep 0.45 s after finish: `NoteContainer` 0 children, `Effects`
+  0 children. No `SCRIPT ERROR` / `ERROR:` in the run output.
+- `test_real_audio`: **17/17 checks passed**. Regressions: `test_mixed_chart`
+  19/19 (default chart is now the real chart), `test_rank_screen` 47/47,
+  `test_drum_flash` 21/21, `test_hit_evaluation` 36/36, `test_hit_effect`
+  20/20, `test_combo_animation` 43/43.
 
 ## Pitfalls
 

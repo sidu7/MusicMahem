@@ -132,9 +132,9 @@
 3. ✅ **Drum hit animation** *(done 2026-12-05)* — extend `drum_visual.gd` with `flash(side)` and a short scale/brightness pulse.
 4. ✅ **Hit effect** *(done 2026-12-05)* — `hit_effect.tscn` / `hit_effect.gd`; expanding ring at the hit zone; red for left, blue for right; auto-free.
 5. ✅ **Combo animation** *(done 2026-12-05)* — HUD pulse on combo increase; milestone flash at 10/25/50/100; no pulse on miss.
-6. **Rank screen** — `rank_screen.tscn` / `rank_screen.gd`; S/A/B/C/D from accuracy; stats; fade-in; placeholder back button.
-7. **Mixed test beatmap** — `scripts/gameplay/test_chart_mixed.gd`; 30+ notes, doubles, rapid sequences; no duplicate dictionary keys.
-8. **Real-audio test** — generated 120 BPM click track plus a manually charted 60–90 second section; verify no drift and rank screen stats.
+6. ✅ **Rank screen** *(done 2026-12-05)* — `rank_screen.tscn` / `rank_screen.gd`; S/A/B/C/D from accuracy; stats; fade-in; placeholder back button.
+7. ✅ **Mixed test beatmap** *(done 2026-12-06)* — `scripts/gameplay/test_chart_mixed.gd`; 30+ notes, doubles, rapid sequences; no duplicate dictionary keys.
+8. ✅ **Real-audio test** *(done 2026-12-06)* — generated 120 BPM click track plus a manually charted 60–90 second section; verify no drift and rank screen stats.
 
 **Exit criteria:**
 - [ ] Left/right notes are visually distinct and side-locked.
