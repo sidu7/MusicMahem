@@ -88,11 +88,26 @@ func _case_pulse_on_increase() -> void:
 	_check(_combo_label.visible, "label is visible after the first hit")
 	var tw: Tween = _hud.get("_combo_tween")
 	_check(tw != null and tw.is_valid(), "pulse tween is running right after the hit")
-	await get_tree().create_timer(0.05).timeout
-	var mid: float = _combo_label.scale.x
-	_check(mid > 1.0 and mid < PULSE_PEAK,
-			"scale is mid-pulse at 0.05 s, got %f" % mid)
-	await get_tree().create_timer(0.2).timeout
+	# Poll every frame across the pulse window instead of sampling one fixed
+	# instant: a frame hitch can push a single sample past the 0.2 s pulse,
+	# which made this check flaky under load during the Phase 2 exit gate
+	# (issue #125). The contract is "scale passes through intermediate values
+	# 1.0 -> 1.15 -> 1.0", so require an intermediate sample at ANY frame,
+	# then verify the pulse settles back to rest with the tween reference
+	# cleared. 200 frames is >1 s even at 175 fps headless — ample for a
+	# 0.2 s pulse.
+	var saw_mid: bool = false
+	var peak_seen: float = 1.0
+	for _i in range(200):
+		await get_tree().process_frame
+		var s: float = _combo_label.scale.x
+		if s > peak_seen:
+			peak_seen = s
+		if s > 1.0 and s < PULSE_PEAK:
+			saw_mid = true
+		if _hud.get("_combo_tween") == null and is_equal_approx(s, 1.0):
+			break
+	_check(saw_mid, "pulse passes through an intermediate scale (peak seen: %f)" % peak_seen)
 	_check(absf(_combo_label.scale.x - 1.0) < 0.01,
 			"scale returns to 1.0 after the pulse, got %f" % _combo_label.scale.x)
 	_check(_hud.get("_combo_tween") == null, "pulse tween reference cleared on finish")
@@ -107,9 +122,18 @@ func _case_rapid_hits_no_stack() -> void:
 	_check(_combo_label.text == "3x", "label shows 3x after 3 rapid hits, got %s" % _combo_label.text)
 	_check(is_equal_approx(_combo_label.scale.x, 1.0),
 			"restarted pulse begins from scale 1.0, got %f" % _combo_label.scale.x)
+	# Poll instead of a single fixed-instant sample (same frame-hitch
+	# fragility as case a, issue #125): require the pulse to be observed
+	# running at ANY frame, then verify it settles.
+	var pulse_ran: bool = false
+	for _i in range(200):
+		await get_tree().process_frame
+		if _combo_label.scale.x > 1.0:
+			pulse_ran = true
+		if _hud.get("_combo_tween") == null and is_equal_approx(_combo_label.scale.x, 1.0):
+			break
+	_check(pulse_ran, "pulse is observed running after the burst")
 	await get_tree().create_timer(0.05).timeout
-	_check(_combo_label.scale.x > 1.0, "pulse is running 0.05 s after the last hit")
-	await get_tree().create_timer(0.2).timeout
 	_check(absf(_combo_label.scale.x - 1.0) < 0.01,
 			"burst converges to one clean pulse, scale %f" % _combo_label.scale.x)
 	_check(_hud.get("_combo_tween") == null, "only the last pulse tween survives the burst")
