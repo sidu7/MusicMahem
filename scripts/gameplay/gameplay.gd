@@ -14,6 +14,9 @@ const _RankScreenScene = preload("res://scenes/rank_screen.tscn")
 ## Mixed test chart provider (Phase 2 Task 7, Issue #68) — doubles, rapid
 ## sequences, and side routing for deterministic gameplay testing.
 const _TestChartMixed = preload("res://scripts/gameplay/test_chart_mixed.gd")
+## Real-audio chart provider (Phase 2 Task 8, Issue #69) — one note per click
+## of the 120 BPM click track. This is the default chart (task-08 step 4).
+const _TestChartReal = preload("res://scripts/gameplay/test_chart_real.gd")
 ## Note positions are computed from chart time, never accumulated with delta.
 
 
@@ -33,11 +36,11 @@ enum GameState { PLAYING, PAUSED, FINISHED }
 
 # --- Configuration ---
 
-## When true, _ready() swaps the hardcoded chart below for the deterministic
+## When true, _ready() swaps the default real-audio chart for the deterministic
 ## mixed test chart (scripts/gameplay/test_chart_mixed.gd): doubles, rapid
 ## sequences, and side routing (Phase 2 Task 7). Default false keeps the
-## shipped chart, so scenes/gameplay.tscn needs no rebuild; test scenes flip
-## this in code before adding the node to the tree.
+## real-audio click-track chart (Phase 2 Task 8), so scenes/gameplay.tscn
+## needs no rebuild; test scenes flip this in code before adding to the tree.
 @export var use_mixed_chart: bool = false
 
 
@@ -56,44 +59,14 @@ var _note_pool: PackedScene
 var _note_scene_path: String = "res://scenes/note_base.tscn"
 
 
-# --- Hardcoded test chart ---
+# --- Default chart ---
 
-var _chart: Array[Dictionary] = [
-	# Sparse section — every ~167ms (about 360 BPM feel)
-	{"time": 1250,  "side": "left"},
-	{"time": 1417,  "side": "right"},
-	{"time": 1583,  "side": "left"},
-	{"time": 1750,  "side": "right"},
-	{"time": 1917,  "side": "left"},
-	{"time": 2083,  "side": "right"},
-	{"time": 2250,  "side": "left"},
-	{"time": 2417,  "side": "right"},
-	# Syncopated pattern — 500ms gaps
-	{"time": 11250, "side": "left"},
-	{"time": 11750, "side": "right"},
-	{"time": 12250, "side": "left"},
-	{"time": 12750, "side": "right"},
-	# Fast run — 150ms gaps
-	{"time": 14000, "side": "left"},
-	{"time": 14150, "side": "right"},
-	{"time": 14300, "side": "left"},
-	{"time": 14450, "side": "right"},
-	{"time": 14600, "side": "left"},
-	{"time": 14750, "side": "right"},
-	{"time": 15000, "side": "left"},
-	# Closing section — 250ms gaps
-	{"time": 15500, "side": "right"},
-	{"time": 15750, "side": "left"},
-	{"time": 16000, "side": "right"},
-	{"time": 16250, "side": "left"},
-	{"time": 16500, "side": "right"},
-	{"time": 16750, "side": "left"},
-	{"time": 17000, "side": "right"},
-	{"time": 17250, "side": "left"},
-	{"time": 17500, "side": "right"},
-	{"time": 17750, "side": "left"},
-	{"time": 18000, "side": "right"},
-]
+## Default chart: the real-audio click-track chart (Phase 2 Task 8, Issue #69).
+## One note per click of assets/audio/test_120bpm.wav (120 BPM, 500 ms apart,
+## 1000 ms → 59500 ms, 118 notes, sides strictly alternating from left). The
+## chart is built fresh in _ready() via _TestChartReal.get_real_chart(); this
+## declaration is only a typed placeholder so the array is never null.
+var _chart: Array[Dictionary] = []
 
 
 # --- Nodes ---
@@ -114,9 +87,13 @@ func _ready() -> void:
 	# (Groups are runtime state and are not serialized into .tscn files.)
 	add_to_group("gameplay")
 
+	# Default chart: the real-audio click-track chart (Phase 2 Task 8, Issue
+	# #69) — one note per click of test_120bpm.wav, sides alternating.
+	_chart = _TestChartReal.get_real_chart()
+
 	# Optional mixed chart (Phase 2 Task 7, Issue #68): flip use_mixed_chart
 	# in code before adding this node to the tree; _ready() then loads the
-	# deterministic doubles/rapid-sequence chart instead of the hardcoded one.
+	# deterministic doubles/rapid-sequence chart instead of the default one.
 	if use_mixed_chart:
 		_chart = _TestChartMixed.get_mixed_chart()
 

@@ -12,7 +12,7 @@ extends Node
 ##   - get_mixed_chart() returns a duplicate: mutating a returned array AND
 ##     its inner dictionaries never leaks into later calls.
 ##   - Gameplay loads the chart without errors when use_mixed_chart is true,
-##     and keeps the shipped chart when it is false.
+##     and keeps the real-audio chart (Phase 2 Task 8 default) when false.
 ##
 ## Run headless as the main scene (autoloads are required; do NOT use -s):
 ##   godot --headless --path . res://tools/tests/test_mixed_chart.tscn
@@ -25,6 +25,7 @@ extends Node
 
 
 const CHART_SCRIPT_PATH: String = "res://scripts/gameplay/test_chart_mixed.gd"
+const REAL_CHART_SCRIPT_PATH: String = "res://scripts/gameplay/test_chart_real.gd"
 const GAMEPLAY_SCENE_PATH: String = "res://scenes/gameplay.tscn"
 
 ## Total number of checks this suite must run. A runtime script error
@@ -281,14 +282,26 @@ func _case_gameplay_integration() -> void:
 	_check(matches, "loaded chart matches get_mixed_chart() entry-for-entry")
 	mixed_gameplay.free()
 
-	# (2) Default: export false keeps the shipped chart (1250 → 18000 ms).
+	# (2) Default: export false keeps the real-audio chart (Phase 2 Task 8):
+	#     118 notes, 1000 → 59500 ms, matching get_real_chart() entry-for-entry.
+	var real_script: Script = load(REAL_CHART_SCRIPT_PATH)
+	var expected_real: Array = []
+	if real_script != null:
+		expected_real = real_script.call("get_real_chart")
 	var default_gameplay: Node2D = gameplay_scene.instantiate() as Node2D
 	add_child(default_gameplay)
 	var default_chart: Array = default_gameplay.get("_chart")
-	_check(default_chart != null and default_chart.size() >= 30
-			and int(default_chart[0].get("time")) == 1250
-			and int(default_chart[default_chart.size() - 1].get("time")) == 18000,
-			"use_mixed_chart=false keeps the shipped chart (1250 → 18000 ms)")
+	var default_matches: bool = default_chart != null and default_chart.size() == expected_real.size()
+	if default_matches:
+		for i: int in range(default_chart.size()):
+			if default_chart[i] != expected_real[i]:
+				default_matches = false
+				break
+	_check(default_matches
+			and default_chart.size() == 118
+			and int(default_chart[0].get("time")) == 1000
+			and int(default_chart[default_chart.size() - 1].get("time")) == 59500,
+			"use_mixed_chart=false keeps the real-audio chart (118 notes, 1000 → 59500 ms)")
 	default_gameplay.free()
 
 

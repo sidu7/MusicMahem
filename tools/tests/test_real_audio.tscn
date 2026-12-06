@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools/tests/test_real_audio.gd" id="1_113q7"]
+
+[node name="TestRealAudio" type="Node" unique_id=1022957445]
+script = ExtResource("1_113q7")
