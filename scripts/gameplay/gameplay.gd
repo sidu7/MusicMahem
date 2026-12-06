@@ -11,6 +11,9 @@ const _HitEffectScene = preload("res://scenes/hit_effect.tscn")
 const _HitEffectScript = preload("res://scripts/gameplay/hit_effect.gd")
 ## Rank screen shown when the song finishes (Phase 2 Task 6, Issue #67).
 const _RankScreenScene = preload("res://scenes/rank_screen.tscn")
+## Mixed test chart provider (Phase 2 Task 7, Issue #68) — doubles, rapid
+## sequences, and side routing for deterministic gameplay testing.
+const _TestChartMixed = preload("res://scripts/gameplay/test_chart_mixed.gd")
 ## Note positions are computed from chart time, never accumulated with delta.
 
 
@@ -26,6 +29,16 @@ signal game_finished(results: Dictionary)
 
 ## Game states.
 enum GameState { PLAYING, PAUSED, FINISHED }
+
+
+# --- Configuration ---
+
+## When true, _ready() swaps the hardcoded chart below for the deterministic
+## mixed test chart (scripts/gameplay/test_chart_mixed.gd): doubles, rapid
+## sequences, and side routing (Phase 2 Task 7). Default false keeps the
+## shipped chart, so scenes/gameplay.tscn needs no rebuild; test scenes flip
+## this in code before adding the node to the tree.
+@export var use_mixed_chart: bool = false
 
 
 # --- Internal state ---
@@ -100,6 +113,12 @@ func _ready() -> void:
 	# Contract: the gameplay root belongs to the "gameplay" group.
 	# (Groups are runtime state and are not serialized into .tscn files.)
 	add_to_group("gameplay")
+
+	# Optional mixed chart (Phase 2 Task 7, Issue #68): flip use_mixed_chart
+	# in code before adding this node to the tree; _ready() then loads the
+	# deterministic doubles/rapid-sequence chart instead of the hardcoded one.
+	if use_mixed_chart:
+		_chart = _TestChartMixed.get_mixed_chart()
 
 	# Load note scene pool.
 	_note_pool = preload("res://scenes/note_base.tscn")
