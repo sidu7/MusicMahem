@@ -1,6 +1,6 @@
 # 16 — Implementation Phases
 
-> **Status as of 2026-12-05.** This roadmap is the execution plan for LLM agents. Read `docs/00-project-contracts.md` first. Every task doc contains exact APIs, file paths, acceptance tests, and pitfalls.
+> **Status as of 2026-12-06.** This roadmap is the execution plan for LLM agents. Read `docs/00-project-contracts.md` first. Every task doc contains exact APIs, file paths, acceptance tests, and pitfalls.
 
 ---
 
@@ -9,8 +9,8 @@
 | Phase | Code present | Acceptance verified | Status | Gate |
 |-------|--------------|---------------------|--------|------|
 | Phase 1 — Core Gameplay | Yes, all 10 files + stabilization fixes | **Yes** (53/53 validator checks + full headless playthrough) | ✅ Done | **PASSED 2026-12-05** |
-| Phase 2 — Two-Zone Polish | No | No | 🟡 In progress (task 7/8 done) | Unblocked — Phase 1 gate passed |
-| Phase 3 — Upload & Auto-Charting | No | No | ⬜ Not started | Blocked by Phase 2 gate |
+| Phase 2 — Two-Zone Polish | Yes, all 8 tasks + exit integration test | **Yes** (7/7 headless suites, 203/203 checks) | ✅ Done | **PASSED 2026-12-06** |
+| Phase 3 — Upload & Auto-Charting | No | No | ⬜ Not started | Unblocked — Phase 2 gate passed |
 | Phase 4 — Beatmap Editor | No | No | ⬜ Not started | Blocked by Phase 3 gate |
 | Phase 5 — Menus & Persistence | No | No | ⬜ Not started | Blocked by Phase 4 gate |
 | Phase 6 — Cat Theme & Polish | No | No | ⬜ Not started | Blocked by Phase 5 gate |
@@ -137,12 +137,14 @@
 8. ✅ **Real-audio test** *(done 2026-12-06)* — generated 120 BPM click track plus a manually charted 60–90 second section; verify no drift and rank screen stats.
 
 **Exit criteria:**
-- [ ] Left/right notes are visually distinct and side-locked.
-- [ ] Drum and hit effects respond to the correct side.
-- [ ] Combo pulse/milestones work; miss resets combo.
-- [ ] Rank screen shows correct score, combo, accuracy, and rank.
-- [ ] Mixed chart plays end-to-end without errors.
-- [ ] Real-audio test passes for at least 60 seconds.
+- [x] Left/right notes are visually distinct and side-locked.
+- [x] Drum and hit effects respond to the correct side.
+- [x] Combo pulse/milestones work; miss resets combo.
+- [x] Rank screen shows correct score, combo, accuracy, and rank.
+- [x] Mixed chart plays end-to-end without errors.
+- [x] Real-audio test passes for at least 60 seconds.
+
+> **✅ GATE PASSED — 2026-12-06.** All 8 tasks merged (#117–#124) and the Phase 2 exit Integration Test (`docs/02-phase-2-two-zone-polish/README.md`) passed on main @ `e803b32`: 7/7 headless suites, 203/203 checks — mixed chart 19/19, hit evaluation 36/36, drum flash 21/21, hit effect 20/20, combo animation 43/43, rank screen 47/47, real audio 17/17 (full 60 s playthrough, drift ≤ 0.7 ms at the 1 s / 30 s / 59.5 s checkpoints, 118/118 perfect, rank S, 0 orphans). One test-harness flake found and fixed during the gate (#125/#126: fixed-instant mid-pulse sample hardened to per-frame polling); no product regressions.
 
 ---
 

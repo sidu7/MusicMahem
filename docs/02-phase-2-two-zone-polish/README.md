@@ -1,6 +1,6 @@
 # Phase 2 — Two-Zone Polish
 
-> **Status:** 🟡 In progress. Phase 1 stabilization gate passed 2026-12-05. Task 1 (note visuals) ✅ DONE 2026-12-05; Task 2 (side-aware input verification) ✅ DONE 2026-12-05 (36/36 headless checks, `tools/tests/test_hit_evaluation.tscn`); Task 3 (drum hit animation) ✅ DONE 2026-12-05 (21/21 headless checks, `tools/tests/test_drum_flash.tscn`; 36/36 regression); Task 4 (hit effect) ✅ DONE 2026-12-05 (20/20 headless checks, `tools/tests/test_hit_effect.tscn`; 36/36 + 21/21 regression); Task 5 (combo animation) ✅ DONE 2026-12-05 (43/43 headless checks, `tools/tests/test_combo_animation.tscn`; 36/36 + 21/21 + 20/20 regression); Task 6 (rank screen) ✅ DONE 2026-12-05 (47/47 headless checks, `tools/tests/test_rank_screen.tscn`; 36/36 + 21/21 + 20/20 + 43/43 regression); Task 7 (mixed test beatmap) ✅ DONE 2026-12-06 (19/19 headless checks, `tools/tests/test_mixed_chart.tscn`; 47/47 + 36/36 + 21/21 + 20/20 + 43/43 regression); Task 8 (real audio testing) ✅ DONE 2026-12-06 (17/17 headless checks, `tools/tests/test_real_audio.tscn`; full 60 s playthrough of the regenerated 120 BPM click track, drift ≤ 0.7 ms at the 1 s / 30 s / 59.5 s checkpoints, 118/118 perfect, rank S, 0 orphans; 19/19 + 47/47 + 36/36 + 21/21 + 20/20 + 43/43 regression); next: Phase 2 exit Integration Test below, then Phase 2 close-out.
+> **Status:** ✅ Phase 2 complete — 8/8 tasks done; exit Integration Test PASSED 2026-12-06 (7/7 headless suites, 203/203 checks, main @ `e803b32`). Task 1 (note visuals) ✅ DONE 2026-12-05; Task 2 (side-aware input verification) ✅ DONE 2026-12-05 (36/36 headless checks, `tools/tests/test_hit_evaluation.tscn`); Task 3 (drum hit animation) ✅ DONE 2026-12-05 (21/21 headless checks, `tools/tests/test_drum_flash.tscn`; 36/36 regression); Task 4 (hit effect) ✅ DONE 2026-12-05 (20/20 headless checks, `tools/tests/test_hit_effect.tscn`; 36/36 + 21/21 regression); Task 5 (combo animation) ✅ DONE 2026-12-05 (43/43 headless checks, `tools/tests/test_combo_animation.tscn`; 36/36 + 21/21 + 20/20 regression); Task 6 (rank screen) ✅ DONE 2026-12-05 (47/47 headless checks, `tools/tests/test_rank_screen.tscn`; 36/36 + 21/21 + 20/20 + 43/43 regression); Task 7 (mixed test beatmap) ✅ DONE 2026-12-06 (19/19 headless checks, `tools/tests/test_mixed_chart.tscn`; 47/47 + 36/36 + 21/21 + 20/20 + 43/43 regression); Task 8 (real audio testing) ✅ DONE 2026-12-06 (17/17 headless checks, `tools/tests/test_real_audio.tscn`; full 60 s playthrough of the regenerated 120 BPM click track, drift ≤ 0.7 ms at the 1 s / 30 s / 59.5 s checkpoints, 118/118 perfect, rank S, 0 orphans; 19/19 + 47/47 + 36/36 + 21/21 + 20/20 + 43/43 regression). Next: Phase 3 (unblocked — Phase 2 gate passed).
 
 Read `docs/00-project-contracts.md`, `docs/implementation-phases.md`, and `docs/01-phase-1-core-gameplay/README.md` first.
 
@@ -46,6 +46,22 @@ Canonical issues: **#62–#69**.
 7. Play the generated 120 BPM test track; confirm notes stay on the clicks for at least 60 seconds.
 
 **Exit:** all Phase 2 exit criteria in `docs/implementation-phases.md` pass.
+
+### Results — ✅ PASSED 2026-12-06 (main @ `e803b32`)
+
+All seven steps verified headlessly by the regression suites (run as main scenes; exit 0 each):
+
+| Step | Proof | Result |
+|------|-------|--------|
+| 1. Mixed chart end-to-end (30+ notes, 3+ doubles, 2+ rapid runs) | `test_mixed_chart.tscn` | 19/19 |
+| 2. Left notes only respond to D, right notes only to K | `test_hit_evaluation.tscn` | 36/36 |
+| 3. Correct drum half flashes, correct hit ring appears | `test_drum_flash.tscn` + `test_hit_effect.tscn` | 21/21 + 20/20 |
+| 4. 20+ combo; HUD pulses at milestones | `test_combo_animation.tscn` | 43/43 |
+| 5. Miss resets combo; no pulse plays | `test_combo_animation.tscn` + `test_hit_evaluation.tscn` | 43/43 + 36/36 |
+| 6. Rank screen shows score, max combo, accuracy, rank | `test_rank_screen.tscn` | 47/47 |
+| 7. 120 BPM track; notes stay on clicks for 60 s | `test_real_audio.tscn` | 17/17 — drift ≤ 0.7 ms @ 1 s/30 s/59.5 s, 118/118 perfect, rank S, 0 orphans |
+
+Gate note: the first battery run (HEAD `a7c3590`) flaked in `test_combo_animation` case (a) — a fixed-instant mid-pulse sample overshot the 0.2 s pulse under frame hitch (42/43 twice, then 43/43 idle). Hardened to per-frame polling in PR #126 (issue #125); re-run clean. No product regressions.
 
 ---
 
