@@ -100,9 +100,9 @@ Resolve doc conflicts in this order (highest first):
 - **Labels:** One phase (`phase-1`..`phase-6`) + one category (`core`, `gameplay`, `audio`, `ui`, `polish`, `bug`).
 - **Canonical Issues (`#53–#103`):**
   - P1 `#53–#61` | P2 `#62–#69` | P3 `#70–#76` | P4 `#77–#85` | P5 `#86–#92` | P6 `#93–#103`
-  - Format: `[<phase-folder>] <Task Title>`. Never duplicate existing issues.
+  - Format: `[<phase-folder>] <Task Title>`. **Never create duplicate task issues** — before opening any issue, search first (`gh issue list --search "<keywords>"`); if a canonical issue (or any open issue) already covers the work, use it instead of creating a new one. Track all Phase 1–6 task work against the canonical ranges above only.
   - **Known gaps (no standalone issue):** P1 Input Manager (track under P1 gate / mention `#56`), P3 Upload Wizard Logic (`#75` or `#72`), P5 Song Browser (`#86` or `#90`).
-  - **Legacy:** `#1–#10` are closed P1 originals; `#11–#52` are duplicates (close only with human approval).
+  - **Legacy:** `#1–#10` are closed P1 originals; `#11–#52` are duplicates — `#11–#18` (Phase 2 tasks) were closed as duplicates 2026-12-07 during the Phase 2 close-out; close any remaining only with human approval. Do not re-open or re-create legacy issues.
 - **Templates:** `.github/ISSUE_TEMPLATE/new-task.md`, `bug-report.md`, `.github/pull_request_template.md`.
 
 ### 7.2 Per-Task Implementation Cycle
