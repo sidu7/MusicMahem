@@ -1,6 +1,6 @@
 # Phase 3 — Audio Upload & Auto-Charting
 
-> **Status:** ⬜ Not started. **Blocked by Phase 2.**
+> **Status:** 🟡 In progress. Task 1 (Beat detector) ✅ DONE; Tasks 2–8 TODO.
 
 Read `docs/00-project-contracts.md` first.
 

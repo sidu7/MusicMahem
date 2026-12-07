@@ -1,7 +1,7 @@
 # Task 1 — Beat Detector (WAV Baseline)
 
 > **Phase:** Phase 3 — Audio Upload & Auto-Charting  
-> **Status:** ⬜ TODO  
+> **Status:** ✅ DONE  
 > **Issue:** #70  
 > **Branch:** `feature/p3-task1-beat-detector`  
 > **Depends on:** Phase 2 Task 8  
@@ -61,12 +61,12 @@ static func analyze_wav(path: String, progress_cb: Callable = Callable()) -> Dic
 
 ## Acceptance Criteria
 
-- [ ] 120 BPM click track returns BPM 120 ± 2.
-- [ ] At least 90% of clicks are detected within ±30 ms.
-- [ ] Returned beats are sorted integers in ms.
-- [ ] A silent WAV returns `ok=false` with a clear error.
-- [ ] A file shorter than 1 second returns `ok=false`.
-- [ ] A 30-minute file is rejected or capped at 10 minutes with a warning.
+- [x] 120 BPM click track returns BPM 120 ± 2. — BPM 120.00
+- [x] At least 90% of clicks are detected within ±30 ms. — 118/118 (100.0%)
+- [x] Returned beats are sorted integers in ms. — 118 beats, sorted, all ints
+- [x] A silent WAV returns `ok=false` with a clear error. — error='No clear beats detected'
+- [x] A file shorter than 1 second returns `ok=false`. — error='File shorter than 1 second'
+- [x] A 30-minute file is rejected or capped at 10 minutes with a warning. — capped, 1198 beats (max 599500 ms), warning emitted
 
 ## Verification
 
@@ -74,6 +74,12 @@ static func analyze_wav(path: String, progress_cb: Callable = Callable()) -> Dic
 godot --headless --path . --check-only -s res://scripts/audio/beat_detector.gd
 godot --headless --path . -s res://tools/tests/test_beat_detector.gd
 ~~~
+
+Results (2026-12-07, branch `feature/p3-task1-beat-detector`):
+
+- Syntax check: exit 0, no errors.
+- Fixture test: **7 passed, 0 failed**, exit code 0. The 7th check covers the async signal wrapper (`detection_finished` emitted with 118 beats, BPM 120.00). Fixtures are generated at runtime under `user://beat_test_fixtures` and deleted after the run.
+- Bounded runtime (`--quit-after 180`): gameplay runs cleanly (song starts, chart_size=118, notes spawning); no `SCRIPT ERROR`/`Parse Error`. Exit-time leak warnings are pre-existing baseline (identical with the new files removed).
 
 ## Pitfalls
 
