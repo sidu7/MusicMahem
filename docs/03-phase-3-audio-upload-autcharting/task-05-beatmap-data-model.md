@@ -1,7 +1,7 @@
 # Task 5 — Beatmap Data Model
 
 > **Phase:** Phase 3 — Audio Upload & Auto-Charting  
-> **Status:** ⬜ TODO  
+> **Status:** ✅ DONE  
 > **Issue:** #74  
 > **Branch:** `feature/p3-task5-beatmap-data-model`  
 > **Depends on:** None  
@@ -66,12 +66,12 @@ static func slugify(text: String) -> String
 
 ## Acceptance Criteria
 
-- [ ] A valid v1 dictionary round-trips through JSON unchanged.
-- [ ] Invalid JSON returns false and does not crash.
-- [ ] Missing `time`/`side`, wrong side, negative time, and duplicate `(time, side)` are rejected.
-- [ ] `save_to_file()` creates a readable file under `user://beatmaps/`.
-- [ ] `load_from_file()` restores all fields.
-- [ ] `slugify("My Song!") == "my_song"`.
+- [x] A valid v1 dictionary round-trips through JSON unchanged.
+- [x] Invalid JSON returns false and does not crash.
+- [x] Missing `time`/`side`, wrong side, negative time, and duplicate `(time, side)` are rejected.
+- [x] `save_to_file()` creates a readable file under `user://beatmaps/`.
+- [x] `load_from_file()` restores all fields.
+- [x] `slugify("My Song!") == "my_song"`.
 
 ## Verification
 
@@ -79,6 +79,20 @@ static func slugify(text: String) -> String
 godot --headless --path . --check-only -s res://scripts/core/beatmap.gd
 godot --headless --path . -s res://tools/tests/test_beatmap.gd
 ~~~
+
+**Record (2026-12-07):** Both syntax checks clean. `test_beatmap.gd` reports
+`48/48 checks passed` / `ALL TESTS PASSED`, exit code 0 (round trip incl.
+`to_dict() == original`, 4 invalid-JSON inputs, 17 schema rejections, file
+I/O under `user://beatmaps/` with cleanup, 5 slugify cases, validate /
+duration_ms / sort_notes). Bounded runtime `godot --headless --path .
+--quit-after 60` shows normal `[Gameplay] Spawned note...` output; only the
+known baseline exit-time leak warnings remain.
+
+**Notes:** Godot 4.7's JSON parser returns floats for every number, so
+`_is_int()` accepts integral-valued floats and `from_dict()` normalizes
+`version` / `offset_ms` / note `time` to int on load (contract: times are
+never stored as float). `slugify()` is a manual pass because Godot 4's
+`RegEx` has no `replace()`.
 
 ## Pitfalls
 
