@@ -1,13 +1,21 @@
 extends SceneTree
-## Test Beat Detector (Phase 3 Task 1, Issue #70) — headless fixture test
-## covering every acceptance criterion of task-01-beat-detector.md:
+## Test Beat Detector (Phase 3 Tasks 1-2, Issues #70-#71) — headless fixture
+## test covering every acceptance criterion of task-01-beat-detector.md:
 ##   1. 120 BPM click track returns BPM 120 +/- 2.
 ##   2. At least 90% of the 118 clicks are detected within +/- 30 ms.
 ##   3. Returned beats are sorted integers in ms.
 ##   4. A silent WAV returns ok=false with a clear error.
 ##   5. A file shorter than 1 second returns ok=false.
 ##   6. A 30-minute file is capped at 10 minutes with a warning.
-## Plus: the node wrapper's detect_beats_async() emits detection_finished.
+## Plus the Task 2 threading criteria of task-02-threading-support.md:
+##   7. detect_beats_async() runs on a WorkerThreadPool task; the terminal
+##      signal fires exactly once after a bounded frame wait.
+##   8. Progress updates arrive on the main thread (deferred), non-decreasing.
+##   9. cancel() stops updates and suppresses the result signal.
+##  10. The task record settles after completion (no orphan task).
+##  11. A second detect_beats_async() while one runs returns a friendly error.
+## (UI responsiveness during a 3-minute detection is structural: the worker
+## thread runs the analysis while the main loop keeps pumping.)
 ##
 ## Run: godot --headless --path . -s res://tools/tests/test_beat_detector.gd
 ## Exit code 0 = all pass, 1 = any failure.
@@ -32,10 +40,13 @@ const MIN_HIT_RATIO: float = 0.90
 var _passed: int = 0
 var _failed: int = 0
 var _async_done: bool = false
+var _finished_count: int = 0
+var _progress_values: Array = []
+var _failed_messages: Array = []
 
 
 func _init() -> void:
-	print("[test_beat_detector] Phase 3 Task 1 — beat detector fixtures")
+	print("[test_beat_detector] Phase 3 Tasks 1-2 — beat detector fixtures")
 	DirAccess.make_dir_recursive_absolute(FIXTURE_DIR)
 
 	_test_click_track()
@@ -46,8 +57,8 @@ func _init() -> void:
 	_cleanup_fixtures()
 
 	if _failed == 0:
-		print("[test_beat_detector] Sync tests passed (%d/%d). Starting async signal test..." % [_passed, _passed + _failed])
-		_start_async_test()
+		print("[test_beat_detector] Sync tests passed (%d/%d). Starting async worker test..." % [_passed, _passed + _failed])
+		await _start_async_test()
 	else:
 		_report_and_quit()
 
@@ -158,25 +169,101 @@ func _test_long_file_cap() -> void:
 	_pass("long 30min WAV: capped with warning, %d beats (max %d ms), BPM %.2f" % [beats.size(), max_beat, bpm])
 
 
+## Task 2: detect_beats_async() now runs on a WorkerThreadPool task, so the
+## terminal signal arrives via deferred calls. Wait with a bounded frame loop
+## (process_frame pumping is verified to work in -s SceneTree mode).
 func _start_async_test() -> void:
 	var detector: Node = BeatDetectorScript.new()
 	root.add_child(detector)
+	detector.progress_changed.connect(_on_progress)
 	detector.detection_finished.connect(_on_async_finished)
 	detector.detection_failed.connect(_on_async_failed)
-	# Task 1 runs the analysis inline, so a terminal signal is emitted
-	# synchronously inside detect_beats_async(); Task 2's worker wrapper will
-	# need a frame-waiting loop instead.
 	detector.detect_beats_async(CLICK_PATH)
-	# Task 1 emits the terminal signal synchronously inside detect_beats_async(),
-	# so _async_done is already set by the time we get here. Task 2's worker
-	# wrapper will need a frame-waiting loop before this check instead.
-	if not _async_done:
-		_fail("async: neither detection_finished nor detection_failed was emitted")
+	# Criterion 11: re-entry while running returns a friendly error (sync emit).
+	detector.detect_beats_async(CLICK_PATH)
+	if _failed_messages.size() == 1 and _failed_messages[0] == "Detection already running":
+		_pass("re-entry: second detect_beats_async rejected with friendly error")
+	else:
+		_fail("re-entry: expected exactly one 'Detection already running', got %s" % str(_failed_messages))
+	var start_ms: int = Time.get_ticks_msec()
+	while not _async_done and _failed_messages.size() < 2 and Time.get_ticks_msec() - start_ms < 30000:
+		await process_frame
+	var elapsed_ms: int = Time.get_ticks_msec() - start_ms
+	if _async_done:
+		_pass("async: terminal signal after %d ms (worker thread, deferred to main)" % elapsed_ms)
+	elif _failed_messages.size() > 1:
+		_fail("async: detection_failed emitted: %s" % str(_failed_messages[1]))
+	else:
+		_fail("async: no terminal signal within 30 s")
+	if _finished_count == 1:
+		_pass("async: detection_finished fired exactly once")
+	elif _async_done:
+		_fail("async: detection_finished fired %d times (expected 1)" % _finished_count)
+	# Criterion 10: task record settled after completion — no orphan task.
+	if int(detector._task_id) == -1 and not bool(detector._running):
+		_pass("async: task settled after completion (_task_id=-1, _running=false)")
+	else:
+		_fail("async: task not settled (_task_id=%s, _running=%s)" % [str(detector._task_id), str(detector._running)])
+	# Criterion 8: progress updates arrived on the main thread, in order,
+	# covering the range and closing at 100.0.
+	if _progress_values.is_empty():
+		_fail("async: no progress_changed updates received")
+	else:
+		var monotonic: bool = true
+		for i in range(1, _progress_values.size()):
+			if float(_progress_values[i]) < float(_progress_values[i - 1]):
+				monotonic = false
+		if monotonic and is_equal_approx(float(_progress_values.back()), 100.0):
+			_pass("async: %d progress updates, non-decreasing, end at 100.0" % _progress_values.size())
+		else:
+			_fail("async: progress sequence invalid: %s" % str(_progress_values))
+	detector.free()
+	await _start_cancel_test()
+
+
+## Criterion 9: cancel() stops updates and never emits a result. cancel() runs
+## in the same frame as the start, before any deferred call can flush, so a
+## surfaced update or terminal signal after cancel() is always a bug.
+func _start_cancel_test() -> void:
+	_progress_values.clear()
+	_failed_messages.clear()
+	_async_done = false
+	_finished_count = 0
+	var detector: Node = BeatDetectorScript.new()
+	root.add_child(detector)
+	detector.progress_changed.connect(_on_progress)
+	detector.detection_finished.connect(_on_async_finished)
+	detector.detection_failed.connect(_on_async_failed)
+	detector.detect_beats_async(CLICK_PATH)
+	detector.cancel()
+	# Wait until the job settles: the worker still finishes, but _finish_on_main
+	# must clear the record without emitting anything.
+	var start_ms: int = Time.get_ticks_msec()
+	while (int(detector._task_id) >= 0 or bool(detector._running)) and Time.get_ticks_msec() - start_ms < 30000:
+		await process_frame
+	if int(detector._task_id) >= 0 or bool(detector._running):
+		_fail("cancel: job did not settle within 30 s")
+	if _async_done or not _failed_messages.is_empty():
+		_fail("cancel: terminal signal emitted after cancel(): %s" % str(_failed_messages))
+	else:
+		_pass("cancel: no detection_finished/detection_failed after cancel()")
+	if not _progress_values.is_empty():
+		_fail("cancel: %d progress updates surfaced after cancel()" % _progress_values.size())
+	else:
+		_pass("cancel: progress updates stopped (0 surfaced after cancel)")
+	detector.free()
 	_report_and_quit()
+
+
+func _on_progress(percent: float) -> void:
+	_progress_values.append(percent)
 
 
 func _on_async_finished(beats: Array, bpm: float) -> void:
 	_async_done = true
+	_finished_count += 1
+	if _finished_count > 1:
+		return
 	if beats.is_empty() or absf(bpm - 120.0) > 2.0:
 		_fail("async: emitted beats=%d bpm=%.2f (expected non-empty, ~120)" % [beats.size(), bpm])
 	else:
@@ -184,8 +271,9 @@ func _on_async_finished(beats: Array, bpm: float) -> void:
 
 
 func _on_async_failed(message: String) -> void:
-	_async_done = true
-	_fail("async: detection_failed emitted: %s" % message)
+	# Does not set _async_done: detection_failed is also the expected
+	# re-entry error in the main async test.
+	_failed_messages.append(message)
 
 
 func _report_and_quit() -> void:

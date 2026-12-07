@@ -1,11 +1,11 @@
 extends Node
-## Beat detector — WAV onset + BPM estimation (Phase 3 Task 1, Issue #70).
+## Beat detector — WAV onset + BPM estimation (Phase 3 Tasks 1-2, Issues #70-#71).
 ##
 ## Baseline per the Phase 3 scope decision: only `AudioStreamWAV` exposes PCM
 ## samples in Godot 4.7, so OGG/MP3 must be converted to WAV first (Task 7).
-## The algorithm is a pure, thread-safe static helper (`analyze_wav`) plus a
-## thin signal wrapper; Task 2 wraps it in `WorkerThreadPool` for the upload
-## UI, and Task 4 consumes `beats_ms` / `bpm` for chart generation.
+## The algorithm is a pure, thread-safe static helper (`analyze_wav`); the node
+## wrapper runs it on a `WorkerThreadPool` task with progress and cancellation
+## (Task 2), and Task 4 consumes `beats_ms` / `bpm` for chart generation.
 ##
 ## Pipeline: load 16-bit PCM -> mono float [-1, 1] -> downsample to ~11 kHz
 ## by block averaging -> RMS energy frames (1024/512) -> positive spectral
@@ -32,6 +32,7 @@ const ATTACK_RATIO: float = 0.5
 
 var _running: bool = false
 var _cancelled: bool = false
+var _task_id: int = -1
 
 
 ## Pure helper, safe to call from a worker thread (no node state, no signals).
@@ -114,31 +115,80 @@ static func analyze_wav(path: String, progress_cb: Callable = Callable()) -> Dic
 	return result
 
 
-## Node-side wrapper: runs the analysis inline (Task 2 moves it to a worker)
-## and marshals results through signals. Emits at most one terminal signal.
+## Node-side wrapper: runs the analysis on a WorkerThreadPool task (Task 2)
+## and marshals progress/results through signals on the main thread. Emits at
+## most one terminal signal per detection. One job at a time (non-goal: no
+## concurrent detections).
 func detect_beats_async(path: String) -> void:
 	if _running:
 		detection_failed.emit("Detection already running")
 		return
 	_running = true
 	_cancelled = false
-	var result: Dictionary = analyze_wav(path, _relay_progress)
-	_running = false
-	if _cancelled:
-		return
-	if bool(result.get("ok", false)):
-		detection_finished.emit(result.get("beats_ms", []), float(result.get("bpm", 0.0)))
-	else:
-		detection_failed.emit(str(result.get("error", "Unknown error")))
+	_task_id = WorkerThreadPool.add_task(
+		Callable(self, "_worker").bind(path), false, "BeatDetector"
+	)
 
 
 func cancel() -> void:
 	_cancelled = true
 
 
-func _relay_progress(percent: float) -> void:
-	# Never emit from a worker thread (task pitfalls); defer to the main loop.
-	progress_changed.emit.call_deferred(percent)
+func _exit_tree() -> void:
+	# Never let the worker touch a freed node: cancel and wait for the task
+	# before the engine frees us (task-02 pitfalls). wait_for_task_completion
+	# blocks this (main) thread only until the running analysis finishes.
+	_cancelled = true
+	if _task_id >= 0:
+		var err: Error = WorkerThreadPool.wait_for_task_completion(_task_id)
+		if err != OK:
+			push_warning("[BeatDetector] wait_for_task_completion at exit: %d" % err)
+		_task_id = -1
+	_running = false
+
+
+## Runs on the worker thread: pure analysis only (no node state, no signals,
+## no scene access). The single deferred hop back to the main thread is the
+## only cross-thread contact point.
+func _worker(path: String) -> void:
+	var result: Dictionary = analyze_wav(path, Callable(self, "_report_progress"))
+	call_deferred("_finish_on_main", result)
+
+
+## Runs on the worker thread (invoked by analyze_wav's progress callback):
+## skip when cancelled, otherwise defer the hop to the main thread.
+func _report_progress(percent: float) -> void:
+	if _cancelled:
+		return
+	call_deferred("_emit_progress", percent)
+
+
+## Main thread: re-check cancellation — progress calls already queued before
+## cancel() must not surface after it — then relay to the UI.
+func _emit_progress(percent: float) -> void:
+	if _cancelled:
+		return
+	progress_changed.emit(percent)
+
+
+## Main thread, deferred from the worker: settle the task record, then emit
+## exactly one terminal signal.
+func _finish_on_main(result: Dictionary) -> void:
+	if _task_id >= 0:
+		var err: Error = WorkerThreadPool.wait_for_task_completion(_task_id)
+		if err != OK:
+			push_warning("[BeatDetector] wait_for_task_completion: %d" % err)
+		_task_id = -1
+	_running = false
+	if _cancelled:
+		return
+	var ok: bool = bool(result.get("ok", false))
+	if ok:
+		# Close the progress bar before the terminal signal (Task 6 UI).
+		progress_changed.emit(100.0)
+		detection_finished.emit(result.get("beats_ms", []), float(result.get("bpm", 0.0)))
+	else:
+		detection_failed.emit(str(result.get("error", "Detection failed")))
 
 
 # ---------------------------------------------------------------------------

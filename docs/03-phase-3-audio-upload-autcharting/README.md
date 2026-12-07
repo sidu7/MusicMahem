@@ -1,6 +1,6 @@
 # Phase 3 — Audio Upload & Auto-Charting
 
-> **Status:** 🟡 In progress. Task 1 (Beat detector) ✅ DONE; Tasks 2–8 TODO.
+> **Status:** 🟡 In progress. Tasks 1–2 (Beat detector, Threading) ✅ DONE; Tasks 3–8 TODO.
 
 Read `docs/00-project-contracts.md` first.
 
