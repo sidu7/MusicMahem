@@ -1,7 +1,7 @@
 # Task 4 — Beatmap Generator
 
 > **Phase:** Phase 3 — Audio Upload & Auto-Charting  
-> **Status:** ⬜ TODO  
+> **Status:** ✅ DONE  
 > **Issue:** #73  
 > **Branch:** `feature/p3-task4-beatmap-generator`  
 > **Depends on:** Task 1  
@@ -53,12 +53,12 @@ static func generate(beats_ms: Array, difficulty: String, bpm: float, seed_value
 
 ## Acceptance Criteria
 
-- [ ] Same input + difficulty + seed → identical output.
-- [ ] Easy has the fewest notes; Expert has the most.
-- [ ] At least one double exists on Normal/Hard/Expert for a 60-second 120 BPM input.
-- [ ] No note is closer than the difficulty's minimum spacing.
-- [ ] All notes use only `left`/`right` and integer ms.
-- [ ] Empty input returns an empty array.
+- [x] Same input + difficulty + seed → identical output. *(Seeded `RandomNumberGenerator`, `seed = hash(difficulty) + seed_value`; test runs each difficulty twice with seed 7 and compares arrays.)*
+- [x] Easy has the fewest notes; Expert has the most. *(60 s @ 120 BPM: Easy 61 < Normal 124 < Hard 151 < Expert 301.)*
+- [x] At least one double exists on Normal/Hard/Expert for a 60-second 120 BPM input. *(Test counts same-time pairs: Normal 17, Hard 30, Expert 60.)*
+- [x] No note is closer than the difficulty's minimum spacing. *(Spacing enforced per time group; test verifies every consecutive distinct-time gap ≥ 200/150/100/80 ms.)*
+- [x] All notes use only `left`/`right` and integer ms. *(Test validates types, side set, sorted order with left before right, and (time, side) uniqueness.)*
+- [x] Empty input returns an empty array. *(Also: unknown difficulty falls back to Normal with a warning; unsorted/duplicate/negative/non-int input is cleaned to the same chart.)*
 
 ## Verification
 
@@ -66,6 +66,13 @@ static func generate(beats_ms: Array, difficulty: String, bpm: float, seed_value
 godot --headless --path . --check-only -s res://scripts/audio/beatmap_generator.gd
 godot --headless --path . -s res://tools/tests/test_beatmap_generator.gd
 ~~~
+
+Verified 2026-12-07: `--check-only` clean for both scripts; fixture suite
+`godot --headless --path . -s res://tools/tests/test_beatmap_generator.gd`
+**28/28 PASS, exit 0** (determinism 9, density order 3, doubles 3, spacing 4,
+note shape 5, edge cases 4). `godot --headless --path . --quit-after 60`
+runs the gameplay scene with zero script errors (only the documented
+baseline exit-time leak warnings).
 
 ## Pitfalls
 
