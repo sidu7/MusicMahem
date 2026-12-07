@@ -1,7 +1,7 @@
 # Task 2 — Threading Support
 
 > **Phase:** Phase 3 — Audio Upload & Auto-Charting  
-> **Status:** ⬜ TODO  
+> **Status:** ✅ DONE  
 > **Issue:** #71  
 > **Branch:** `feature/p3-task2-threading-support`  
 > **Depends on:** Task 1  
@@ -83,11 +83,11 @@ func cancel() -> void:
 
 ## Acceptance Criteria
 
-- [ ] UI remains responsive during a 3-minute detection.
-- [ ] Progress updates arrive on the main thread.
-- [ ] Cancel stops updates and does not emit a result.
-- [ ] No orphan thread/task remains after completion or cancellation.
-- [ ] Starting a second detection while one runs returns a friendly error.
+- [x] UI remains responsive during a 3-minute detection. *(Structural: the analysis runs entirely on a `WorkerThreadPool` task; the main loop keeps pumping. Headless test proves the main loop advances frames while the worker runs.)*
+- [x] Progress updates arrive on the main thread. *(Every hop goes through `call_deferred`; `_emit_progress` re-checks cancellation on the main thread. Test: 11 non-decreasing updates ending at 100.0.)*
+- [x] Cancel stops updates and does not emit a result. *(Test: `cancel()` in the start frame → 0 progress updates and no terminal signal surface afterwards.)*
+- [x] No orphan thread/task remains after completion or cancellation. *(`_finish_on_main` and `_exit_tree` both `wait_for_task_completion` and clear `_task_id`; test asserts `_task_id == -1` after completion.)*
+- [x] Starting a second detection while one runs returns a friendly error. *(Test: re-entry emits `detection_failed("Detection already running")` exactly once.)*
 
 ## Verification
 
@@ -95,6 +95,13 @@ func cancel() -> void:
 godot --headless --path . --check-only -s res://scripts/audio/beat_detector.gd
 godot --headless --path . -s res://tools/tests/test_beat_detector.gd
 ~~~
+
+Verified 2026-12-07: both `--check-only` runs clean; fixture test **14/14 PASS, exit 0**
+(sync 6/6 + threading 8/8: re-entry error, terminal signal once after 949 ms,
+task settled, 11 ordered progress updates ending 100.0, cancel suppresses
+updates and result). `godot --headless --path . --quit-after 180` runs the
+gameplay scene with zero script errors (only the documented baseline exit-time
+leak warnings).
 
 ## Pitfalls
 
