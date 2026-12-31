@@ -1,24 +1,26 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/ui/beatmap_editor.gd" id="1_64676"]
-[node name="BeatmapEditor" type="Control" unique_id=822691954]
+[ext_resource type="Script" path="res://scripts/ui/beatmap_editor.gd" id="2_64676"]
+[ext_resource type="Script" path="res://scripts/ui/timeline_control.gd" id="1_pfulb"]
 
-script = ExtResource("1_64676")
+[node name="BeatmapEditor" type="Control" unique_id=292837736]
+
+script = ExtResource("2_64676")
 layout_mode = 3
 anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 
-[node name="Background" type="ColorRect" parent="." unique_id=1826305937]
+[node name="Background" type="ColorRect" parent="." unique_id=1743900832]
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.08, 0.09, 0.11, 1)
 
-[node name="AudioPlayer" type="AudioStreamPlayer" parent="." unique_id=962904676]
+[node name="AudioPlayer" type="AudioStreamPlayer" parent="." unique_id=1988098542]
 bus = &"Music"
 
-[node name="InfoLabel" type="Label" parent="." unique_id=1443400896]
+[node name="InfoLabel" type="Label" parent="." unique_id=213317442]
 layout_mode = 0
 anchor_right = 1.0
 offset_left = 24.0
@@ -28,7 +30,7 @@ offset_bottom = 52.0
 text = "No beatmap loaded"
 horizontal_alignment = 1
 
-[node name="TimelinePanel" type="PanelContainer" parent="." unique_id=1937946440]
+[node name="TimelinePanel" type="PanelContainer" parent="." unique_id=2009258731]
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -37,10 +39,11 @@ offset_top = 64.0
 offset_right = -24.0
 offset_bottom = -136.0
 
-[node name="TimelineControl" type="Control" parent="TimelinePanel" unique_id=119197562]
+[node name="TimelineControl" type="Control" parent="TimelinePanel" unique_id=201579227]
 layout_mode = 2
+script = ExtResource("1_pfulb")
 
-[node name="TransportBar" type="HBoxContainer" parent="." unique_id=946366491]
+[node name="TransportBar" type="HBoxContainer" parent="." unique_id=187852857]
 layout_mode = 0
 anchor_top = 1.0
 anchor_right = 1.0
@@ -51,28 +54,28 @@ offset_right = -24.0
 offset_bottom = -76.0
 theme_override_constants/separation = 12
 
-[node name="PlayButton" type="Button" parent="TransportBar" unique_id=568752251]
+[node name="PlayButton" type="Button" parent="TransportBar" unique_id=1654375191]
 custom_minimum_size = Vector2(72, 48)
 layout_mode = 2
 text = "Play"
 
-[node name="PauseButton" type="Button" parent="TransportBar" unique_id=1763975055]
+[node name="PauseButton" type="Button" parent="TransportBar" unique_id=309466230]
 custom_minimum_size = Vector2(72, 48)
 layout_mode = 2
 text = "Pause"
 
-[node name="StopButton" type="Button" parent="TransportBar" unique_id=1208297455]
+[node name="StopButton" type="Button" parent="TransportBar" unique_id=557397409]
 custom_minimum_size = Vector2(72, 48)
 layout_mode = 2
 text = "Stop"
 
-[node name="SeekSlider" type="HSlider" parent="TransportBar" unique_id=452216267]
+[node name="SeekSlider" type="HSlider" parent="TransportBar" unique_id=1122545515]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
 max_value = 1.0
 
-[node name="BottomBar" type="HBoxContainer" parent="." unique_id=191805131]
+[node name="BottomBar" type="HBoxContainer" parent="." unique_id=488591747]
 layout_mode = 0
 anchor_top = 1.0
 anchor_right = 1.0
@@ -84,16 +87,16 @@ offset_bottom = -24.0
 theme_override_constants/separation = 12
 alignment = 2
 
-[node name="SaveButton" type="Button" parent="BottomBar" unique_id=382626366]
+[node name="SaveButton" type="Button" parent="BottomBar" unique_id=49155149]
 custom_minimum_size = Vector2(100, 40)
 layout_mode = 2
 text = "Save"
 
-[node name="CancelButton" type="Button" parent="BottomBar" unique_id=1251745077]
+[node name="CancelButton" type="Button" parent="BottomBar" unique_id=892115537]
 custom_minimum_size = Vector2(100, 40)
 layout_mode = 2
 text = "Cancel"
 
-[node name="ErrorDialog" type="AcceptDialog" parent="." unique_id=1827765713]
+[node name="ErrorDialog" type="AcceptDialog" parent="." unique_id=1718026179]
 title = "Beatmap Editor"
 ok_button_text = "OK"

@@ -1,6 +1,6 @@
 # Phase 4 — Beatmap Editor
 
-> **Status:** 🟡 In progress. Phase 3 complete. Task 1 (Editor core, #77) ✅ DONE — Tasks 2–9 remain.
+> **Status:** 🟡 In progress. Phase 3 complete. Task 1 (Editor core, #77) ✅ DONE — Task 2 (Timeline control, #78) ✅ DONE — Tasks 3–9 remain.
 
 Read `docs/00-project-contracts.md` first.
 

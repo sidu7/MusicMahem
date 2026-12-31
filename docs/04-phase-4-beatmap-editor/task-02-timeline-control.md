@@ -1,7 +1,7 @@
 # Task 2 — Timeline Control
 
 > **Phase:** Phase 4 — Beatmap Editor  
-> **Status:** ⬜ TODO  
+> **Status:** ✅ DONE  
 > **Issue:** #78  
 > **Branch:** `feature/p4-task2-timeline-control`  
 > **Depends on:** Task 1  
@@ -68,11 +68,11 @@ func visible_duration_ms() -> float
 
 ## Acceptance Criteria
 
-- [ ] Beats and notes draw at the correct x for the current zoom and scroll.
-- [ ] Left and right notes are on separate lanes and colored correctly.
-- [ ] Clicking seeks to the clicked time.
-- [ ] Wheel zoom keeps the cursor time stable.
-- [ ] Scroll and zoom never produce negative or out-of-range times.
+- [x] Beats and notes draw at the correct x for the current zoom and scroll.
+- [x] Left and right notes are on separate lanes and colored correctly.
+- [x] Clicking seeks to the clicked time.
+- [x] Wheel zoom keeps the cursor time stable.
+- [x] Scroll and zoom never produce negative or out-of-range times.
 
 ## Verification
 
@@ -80,6 +80,8 @@ func visible_duration_ms() -> float
 godot --headless --path . --check-only -s res://scripts/ui/timeline_control.gd
 godot --headless --path . --quit-after 180
 ~~~
+
+Verified 2026-12-31: check-only clean; `tools/tests/test_timeline_control.tscn` 30/30 (math, clamps, zoom anchoring, click-to-seek, wheel zoom, playhead, editor integration incl. end-to-end click→seek); Task 1 regression 72/72; `--quit-after 180` free of SCRIPT/Parse errors (only the pre-existing "1 resources still in use at exit" notice, present on clean main).
 
 ## Pitfalls
 
