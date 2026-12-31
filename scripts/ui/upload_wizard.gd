@@ -479,11 +479,14 @@ func _on_detection_finished(beats: Array, bpm: float) -> void:
 	_cleanup_detector()
 	upload_completed.emit(beatmap)
 
-	# The editor scene arrives in Phase 4; until then, stay put.
-	if ResourceLoader.exists(EDITOR_SCENE_PATH):
+	# Phase 4: the editor scene exists — hand off only when the wizard is the
+	# running scene. Test harnesses add the wizard as a child (it is not the
+	# current scene) and must keep pending_beatmap intact for their assertions,
+	# so the scene change is guarded by current_scene == self.
+	if get_tree().current_scene == self and ResourceLoader.exists(EDITOR_SCENE_PATH):
 		get_tree().change_scene_to_file(EDITOR_SCENE_PATH)
 	else:
-		print("[UploadWizard] Chart saved to %s (editor scene pending — Phase 4)." % save_path)
+		print("[UploadWizard] Chart saved to %s (staying on the wizard screen)." % save_path)
 
 
 ## Task 6 step 8 / Task 8: any failure surfaces a friendly dialog, returns

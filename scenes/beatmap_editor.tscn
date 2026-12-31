@@ -1,0 +1,99 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/beatmap_editor.gd" id="1_64676"]
+[node name="BeatmapEditor" type="Control" unique_id=822691954]
+
+script = ExtResource("1_64676")
+layout_mode = 3
+anchors_preset = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Background" type="ColorRect" parent="." unique_id=1826305937]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.08, 0.09, 0.11, 1)
+
+[node name="AudioPlayer" type="AudioStreamPlayer" parent="." unique_id=962904676]
+bus = &"Music"
+
+[node name="InfoLabel" type="Label" parent="." unique_id=1443400896]
+layout_mode = 0
+anchor_right = 1.0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = -24.0
+offset_bottom = 52.0
+text = "No beatmap loaded"
+horizontal_alignment = 1
+
+[node name="TimelinePanel" type="PanelContainer" parent="." unique_id=1937946440]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = 64.0
+offset_right = -24.0
+offset_bottom = -136.0
+
+[node name="TimelineControl" type="Control" parent="TimelinePanel" unique_id=119197562]
+layout_mode = 2
+
+[node name="TransportBar" type="HBoxContainer" parent="." unique_id=946366491]
+layout_mode = 0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -124.0
+offset_right = -24.0
+offset_bottom = -76.0
+theme_override_constants/separation = 12
+
+[node name="PlayButton" type="Button" parent="TransportBar" unique_id=568752251]
+custom_minimum_size = Vector2(72, 48)
+layout_mode = 2
+text = "Play"
+
+[node name="PauseButton" type="Button" parent="TransportBar" unique_id=1763975055]
+custom_minimum_size = Vector2(72, 48)
+layout_mode = 2
+text = "Pause"
+
+[node name="StopButton" type="Button" parent="TransportBar" unique_id=1208297455]
+custom_minimum_size = Vector2(72, 48)
+layout_mode = 2
+text = "Stop"
+
+[node name="SeekSlider" type="HSlider" parent="TransportBar" unique_id=452216267]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 1.0
+
+[node name="BottomBar" type="HBoxContainer" parent="." unique_id=191805131]
+layout_mode = 0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -24.0
+offset_top = -64.0
+offset_right = -24.0
+offset_bottom = -24.0
+theme_override_constants/separation = 12
+alignment = 2
+
+[node name="SaveButton" type="Button" parent="BottomBar" unique_id=382626366]
+custom_minimum_size = Vector2(100, 40)
+layout_mode = 2
+text = "Save"
+
+[node name="CancelButton" type="Button" parent="BottomBar" unique_id=1251745077]
+custom_minimum_size = Vector2(100, 40)
+layout_mode = 2
+text = "Cancel"
+
+[node name="ErrorDialog" type="AcceptDialog" parent="." unique_id=1827765713]
+title = "Beatmap Editor"
+ok_button_text = "OK"
