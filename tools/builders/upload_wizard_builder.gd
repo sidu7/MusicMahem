@@ -25,9 +25,10 @@ func _init() -> void:
 
 func _build_upload_wizard_scene() -> void:
 	# Root Control with upload_wizard.gd — full-rect, stops mouse propagation.
+	var wizard_script: Script = preload("res://scripts/ui/upload_wizard.gd")
 	var root := Control.new()
 	root.name = "UploadWizard"
-	root.set_script(preload("res://scripts/ui/upload_wizard.gd"))
+	root.set_script(wizard_script)
 	root.anchor_right = 1.0
 	root.anchor_bottom = 1.0
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -100,6 +101,16 @@ func _build_upload_wizard_scene() -> void:
 	file_step.add_child(file_label)
 	file_label.owner = root
 
+	# MetaLabel — secondary info (e.g. detected duration) below the filename.
+	# Kept separate so FileLabel.text stays exactly the filename (test case d).
+	var meta_label := Label.new()
+	meta_label.name = "MetaLabel"
+	meta_label.text = ""
+	meta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	meta_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	file_step.add_child(meta_label)
+	meta_label.owner = root
+
 	# FileDialog — one shared dialog for the whole wizard (task-03 pitfall).
 	var file_dialog := FileDialog.new()
 	file_dialog.name = "FileDialog"
@@ -159,6 +170,15 @@ func _build_upload_wizard_scene() -> void:
 	processing_step.add_child(status_label)
 	status_label.owner = root
 
+	# CancelButton — task-06: cancel during detection returns to the
+	# difficulty step without saving.
+	var cancel_button := Button.new()
+	cancel_button.name = "CancelButton"
+	cancel_button.text = "Cancel"
+	cancel_button.custom_minimum_size = Vector2(0.0, 40.0)
+	processing_step.add_child(cancel_button)
+	cancel_button.owner = root
+
 	# ErrorDialog — AcceptDialog for errors; confirming returns to the file step.
 	var error_dialog := AcceptDialog.new()
 	error_dialog.name = "ErrorDialog"
@@ -210,4 +230,94 @@ func _build_upload_wizard_scene() -> void:
 		push_error("[UploadWizardBuilder] Failed to save scene: %d" % result)
 		return
 
+	# upload_wizard.gd references the GameSession autoload, which cannot be
+	# resolved in `-s` (SceneTree script) mode: the script fails to compile,
+	# set_script() above is silently rejected, and pack() then writes the
+	# scene without any script reference. Re-attach it textually (same
+	# workaround as hud_builder/gameplay_builder) and verify it stuck.
+	_append_root_script(SCENE_PATH, wizard_script, "UploadWizard")
+
 	print("[UploadWizardBuilder] Scene saved to: " + SCENE_PATH)
+
+
+## Append the root node's script reference to a saved .tscn file.
+## Needed because the wizard script references the GameSession autoload,
+## which does not resolve under `-s` mode: the script fails to compile,
+## set_script() is silently rejected, and pack() writes the scene without
+## the reference. Appending only needs the script's path string.
+func _append_root_script(scene_path: String, script_res: Script, node_name: String) -> void:
+	if script_res == null:
+		push_error("[UploadWizardBuilder] Wizard script resource is null")
+		return
+
+	var file := FileAccess.open(scene_path, FileAccess.READ)
+	if file == null:
+		push_error("[UploadWizardBuilder] Cannot read scene: %s" % scene_path)
+		return
+	var content := file.get_as_text()
+	file.close()
+
+	# Skip if the reference is already present (e.g. the script compiled and
+	# pack() attached it) — appending twice would duplicate the ext_resource.
+	var ext_marker := "[ext_resource type=\"Script\" path=\"%s\"" % script_res.resource_path
+	if content.contains(ext_marker):
+		print("[UploadWizardBuilder] Root script already attached: %s" % script_res.resource_path)
+		return
+
+	# Determine the next ext_resource ID number.
+	var max_id := 0
+	var id_re := RegEx.new()
+	id_re.compile(r"id=\"(\d+)_")
+	var matches := id_re.search_all(content)
+	for m in matches:
+		var n := int(m.get_string(1))
+		if n > max_id:
+			max_id = n
+	var next_id := max_id + 1
+
+	# Build a unique suffix from a simple hash.
+	var suffix := str(hash(script_res.resource_path) & 0xFFFF).pad_zeros(5)
+	var ext_id := "%d_%s" % [next_id, suffix]
+
+	# Insert [ext_resource] after the [gd_scene] header line.
+	var first_nl := content.find("\n")
+	if first_nl != -1:
+		var ext_line := "\n[ext_resource type=\"Script\" path=\"%s\" id=\"%s\"]" % [script_res.resource_path, ext_id]
+		content = content.substr(0, first_nl + 1) + ext_line + content.substr(first_nl + 1)
+
+	# Insert `script = ExtResource("...")` after the root node declaration.
+	# Leading AND trailing newlines: the root may have properties (e.g.
+	# layout_mode) on the line following the node header — without the
+	# trailing newline the first property would be glued to the script line.
+	var node_line := "[node name=\"%s\" type=\"Control\" unique_id=" % node_name
+	var idx := content.find(node_line)
+	if idx != -1:
+		var eol := content.find("\n", idx)
+		if eol != -1:
+			var script_line := "\nscript = ExtResource(\"%s\")\n" % ext_id
+			content = content.substr(0, eol + 1) + script_line + content.substr(eol + 1)
+		else:
+			push_error("[UploadWizardBuilder] Malformed root node line")
+			return
+	else:
+		push_error("[UploadWizardBuilder] Could not find root node '%s' in scene" % node_name)
+		return
+
+	file = FileAccess.open(scene_path, FileAccess.WRITE)
+	if file == null:
+		push_error("[UploadWizardBuilder] Cannot write scene: %s" % scene_path)
+		return
+	file.store_string(content)
+	file.close()
+
+	# Verify the reference actually landed in the saved file (task doc step:
+	# confirm the .tscn contains the root script).
+	file = FileAccess.open(scene_path, FileAccess.READ)
+	var verify := ""
+	if file != null:
+		verify = file.get_as_text()
+		file.close()
+	if not verify.contains(ext_marker) or not verify.contains("script = ExtResource(\"%s\")" % ext_id):
+		push_error("[UploadWizardBuilder] Root script reference missing after append")
+		return
+	print("[UploadWizardBuilder] Root script persisted: %s" % script_res.resource_path)

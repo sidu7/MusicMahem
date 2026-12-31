@@ -26,6 +26,7 @@ driver/output_latency=16
 AudioManager="*res://scripts/core/audio_manager.gd"
 InputManager="*res://scripts/core/input_manager.gd"
 ScoringSystem="*res://scripts/core/scoring_system.gd"
+GameSession="*res://scripts/core/game_session.gd"
 
 [display]
 

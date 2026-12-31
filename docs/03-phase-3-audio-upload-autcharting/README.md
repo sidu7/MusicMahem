@@ -1,6 +1,6 @@
 # Phase 3 — Audio Upload & Auto-Charting
 
-> **Status:** 🟡 In progress. Tasks 1–5 (Beat detector, Threading, Upload wizard scene, Beatmap generator, Beatmap data model) ✅ DONE; Tasks 6–8 TODO.
+> **Status:** 🟡 In progress. Tasks 1–6 (Beat detector, Threading, Upload wizard scene, Beatmap generator, Beatmap data model, Upload wizard logic) ✅ DONE; Tasks 7–8 TODO.
 
 Read `docs/00-project-contracts.md` first.
 
