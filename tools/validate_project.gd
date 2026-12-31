@@ -6,7 +6,8 @@
 ##   - GameConstants values match docs/00-project-contracts.md
 ##   - ScoringSystem combo starts at 1
 ## Plus: input actions (left/right/pause), audio buses (Master/Music/SFX),
-## and note_base.tscn script methods required by the note lifecycle contract.
+## note_base.tscn script methods required by the note lifecycle contract,
+## and the AudioFileService static API (Phase 3 Task 7).
 ##
 ## Usage: godot --headless --path . -s res://tools/validate_project.gd
 
@@ -25,6 +26,7 @@ func _init() -> void:
 	_check_note_lifecycle()
 	_check_input_actions()
 	_check_audio_buses()
+	_check_audio_file_service()
 
 	if _failures == 0:
 		print("[validate] PASS — %d checks, 0 failures" % _checks)
@@ -167,3 +169,25 @@ func _check_audio_buses() -> void:
 	print("[validate] Audio buses:")
 	for bus in ["Master", "Music", "SFX"]:
 		_ok("bus %s exists" % bus, AudioServer.get_bus_index(bus) >= 0)
+
+
+## --- AudioFileService static API (Phase 3 Task 7) --------------------------
+
+func _check_audio_file_service() -> void:
+	print("[validate] AudioFileService:")
+	var script: Script = load("res://scripts/audio/audio_file_service.gd")
+	_ok("audio_file_service.gd loads", script != null)
+	if script == null:
+		return
+	_ok("declares class_name AudioFileService",
+			script.get_global_name() == "AudioFileService", script.get_global_name())
+	for method in ["validate", "copy_to_user_songs", "ensure_wav_for_analysis", "ffmpeg_available"]:
+		_ok("has static %s()" % method,
+				script.get_script_method_list().any(
+					func(m: Dictionary) -> bool: return m.name == method))
+	var constants: Dictionary = script.get_script_constant_map()
+	_ok("MAX_BYTES == 100 MB", constants.get("MAX_BYTES") == 100 * 1024 * 1024,
+			str(constants.get("MAX_BYTES")))
+	_ok("SUPPORTED_EXTENSIONS == wav/ogg/mp3",
+			constants.get("SUPPORTED_EXTENSIONS") == ["wav", "ogg", "mp3"],
+			str(constants.get("SUPPORTED_EXTENSIONS")))
