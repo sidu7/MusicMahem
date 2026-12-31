@@ -1,0 +1,496 @@
+extends Control
+## Beatmap editor controller — Phase 4 Task 1 (Issue #77).
+##
+## Owns the Beatmap for one editing session: consumes
+## GameSession.pending_beatmap (falling back to selected_beatmap), loads
+## the song audio per extension (AudioStreamWAV/OggVorbis/MP3
+## .load_from_file — never load() for user:// paths), tracks the playhead
+## with the same headless-safe delta fallback as AudioManager, and exposes
+## the add/delete/move/undo/save API that the timeline and transport UI
+## drive. All note mutations go through this controller (the timeline only
+## draws and emits input); every mutation pushes an undo snapshot first,
+## re-sorts via beatmap.sort_notes(), refreshes the info label and the
+## timeline, and emits beatmap_changed.
+##
+## Beats for the timeline are derived as a grid from the cached
+## beatmap.bpm/offset_ms (GameSession.last_results is never populated in
+## Phase 3, so the grid is the only available "cached beats" source); the
+## grid covers duration_ms() plus a 5 s tail so the timeline can scroll
+## past the last note.
+##
+## save() validates the chart first (upload-wizard pattern), writes
+## user://beatmaps/<id>_<difficulty_lowercase>.json, and on success points
+## GameSession.selected_beatmap at it and emits save_completed(path).
+## Cancel returns to the upload wizard (Phase 5 rewires this to the song
+## browser). With no beatmap available the editor shows an error dialog and
+## disables every editing control instead of crashing.
+
+const BeatmapScript := preload("res://scripts/core/beatmap.gd")
+
+## Cancel button destination — Phase 5 rewires this to the song browser.
+const WIZARD_SCENE_PATH: String = "res://scenes/upload_wizard.tscn"
+## Saved-chart folder (contract §8; same constant the wizard writes to).
+const BEATMAPS_DIR: String = "user://beatmaps"
+## Extra grid beats generated past duration_ms() for timeline scrolling.
+const BEAT_TAIL_MS: int = 5000
+## Undo stack cap (README: bounded snapshot history).
+const MAX_UNDO: int = 50
+
+signal beatmap_changed()
+signal playhead_changed(time_ms: float)
+signal save_completed(path: String)
+signal save_failed(message: String)
+
+## The beatmap this editor owns; null until a beatmap is loaded.
+var beatmap: BeatmapScript = null
+## Beat grid (integer ms) derived from the cached bpm/offset_ms.
+var beats_ms: Array[int] = []
+## Current playhead position in milliseconds (kept within 0..duration_ms).
+var playhead_ms: float = 0.0
+## False when no beatmap is loaded (error state): all editing is disabled.
+var is_editing: bool = false
+## True only while the playhead is actually advancing (not paused/stopped).
+var is_playing: bool = false
+
+@onready var audio_player: AudioStreamPlayer = $AudioPlayer
+@onready var timeline: Control = $TimelinePanel/TimelineControl
+@onready var info_label: Label = $InfoLabel
+@onready var play_button: Button = $TransportBar/PlayButton
+@onready var pause_button: Button = $TransportBar/PauseButton
+@onready var stop_button: Button = $TransportBar/StopButton
+@onready var seek_slider: HSlider = $TransportBar/SeekSlider
+@onready var save_button: Button = $BottomBar/SaveButton
+@onready var cancel_button: Button = $BottomBar/CancelButton
+@onready var error_dialog: AcceptDialog = $ErrorDialog
+
+## Undo snapshots: {"notes": Array[Dictionary]} — deep copies of the note
+## array taken before every mutation (README snapshot model).
+var _undo: Array[Dictionary] = []
+## True while the transport is paused via stream_paused (resume position).
+var _paused: bool = false
+## Guard so programmatic slider updates never feed back into seek_ms().
+var _syncing_slider: bool = false
+## Last known position in ms (monotonic clock for the delta fallback).
+var _last_pos_ms: float = 0.0
+
+
+func _ready() -> void:
+	play_button.pressed.connect(play)
+	pause_button.pressed.connect(pause)
+	stop_button.pressed.connect(stop)
+	seek_slider.value_changed.connect(_on_seek_value_changed)
+	save_button.pressed.connect(save)
+	cancel_button.pressed.connect(_on_cancel_pressed)
+	audio_player.finished.connect(_on_audio_finished)
+
+	# Phase 3 exit criterion: the wizard hands the fresh chart over through
+	# pending_beatmap (consumed exactly once); a re-opened editor falls back
+	# to the last selected chart. Both null → error state, never a crash.
+	var incoming: BeatmapScript = GameSession.pending_beatmap
+	if incoming != null:
+		GameSession.pending_beatmap = null
+	else:
+		incoming = GameSession.selected_beatmap
+	if incoming == null:
+		_show_error("No beatmap loaded. Upload a song first, then open the editor from the wizard.")
+		_set_editing_enabled(false)
+		return
+	load_beatmap(incoming, _derive_beats(incoming))
+
+
+## Adopt p_beatmap as the edited chart: sort its notes, load the audio per
+## extension (failure keeps the timeline editable without audio), refresh
+## the info label, slider range, and timeline, and re-enable editing.
+## p_beats is the beat grid (plain Array; normalized to Array[int]).
+func load_beatmap(p_beatmap: BeatmapScript, p_beats: Array) -> void:
+	if p_beatmap == null:
+		return
+	beatmap = p_beatmap
+	beats_ms.clear()
+	for beat: Variant in p_beats:
+		beats_ms.append(int(beat))
+	beatmap.sort_notes()
+	_undo.clear()
+	_paused = false
+	is_playing = false
+	playhead_ms = 0.0
+	_last_pos_ms = 0.0
+	if audio_player.stream != null:
+		audio_player.stop()
+	_load_audio()
+	_refresh_info()
+	seek_slider.max_value = maxf(float(beatmap.duration_ms()), 1.0)
+	_update_slider()
+	_set_editing_enabled(true)
+	_refresh_timeline()
+	beatmap_changed.emit()
+
+
+## Beat grid from the cached bpm/offset_ms: offset_ms + n * 60000/bpm for
+## every beat up to duration_ms() + BEAT_TAIL_MS (see header note). A
+## non-positive bpm falls back to 120 so the loop can never divide by zero
+## or spin; the iteration cap guards pathological bpm values.
+func _derive_beats(p_beatmap: BeatmapScript) -> Array[int]:
+	var beats: Array[int] = []
+	var bpm: float = p_beatmap.bpm if p_beatmap.bpm > 0.0 else 120.0
+	var interval: float = 60000.0 / bpm
+	var horizon: float = float(p_beatmap.duration_ms()) + float(BEAT_TAIL_MS)
+	var t: float = float(p_beatmap.offset_ms)
+	var guard: int = 0
+	while t <= horizon and guard < 100000:
+		beats.append(int(round(t)))
+		t += interval
+		guard += 1
+	return beats
+
+
+## Load beatmap.audio_path by extension and assign it to the player.
+## user:// audio must never go through load() (contract §13): each stream
+## class exposes its own load_from_file(). Failure (missing file, corrupt
+## data, unsupported extension) shows an error but keeps the editor usable
+## — the timeline stays editable without audio (task step 4).
+func _load_audio() -> void:
+	if beatmap == null or beatmap.audio_path.is_empty():
+		return
+	var path: String = beatmap.audio_path
+	var stream: AudioStream = null
+	match path.get_extension().to_lower():
+		"wav":
+			stream = AudioStreamWAV.load_from_file(path)
+		"ogg":
+			stream = AudioStreamOggVorbis.load_from_file(path)
+		"mp3":
+			stream = AudioStreamMP3.load_from_file(path)
+	if stream == null:
+		_show_error("Could not load audio (%s). The timeline stays editable without audio." % path)
+		return
+	audio_player.stream = stream
+
+
+## Start or resume playback. Resumes from the paused position when the
+## transport was paused; restarts from 0 when the playhead already sits at
+## the end. Without a stream the playhead still advances via the _process
+## delta fallback, so editing without audio remains possible.
+func play() -> void:
+	if beatmap == null or not is_editing:
+		return
+	if _paused and audio_player.is_playing():
+		audio_player.stream_paused = false
+		_paused = false
+		is_playing = true
+		return
+	if playhead_ms >= float(beatmap.duration_ms()):
+		# Finished: restart from the top.
+		playhead_ms = 0.0
+		_last_pos_ms = 0.0
+		_update_slider()
+		playhead_changed.emit(playhead_ms)
+	if audio_player.stream != null:
+		audio_player.stream_paused = false
+		audio_player.play(playhead_ms / 1000.0)
+	_paused = false
+	is_playing = true
+
+
+## Freeze the playhead at its current position (song clock halts; the
+## player keeps its place so play() resumes from the same spot).
+func pause() -> void:
+	if not is_playing:
+		return
+	if audio_player.stream != null:
+		audio_player.stream_paused = true
+	_paused = true
+	is_playing = false
+
+
+## Stop playback but keep the last playhead value (task step 5: stopped
+## means "position remembered", not "reset to zero").
+func stop() -> void:
+	if audio_player.stream != null:
+		audio_player.stop()
+	_paused = false
+	is_playing = false
+
+
+## Move the playhead to time_ms, clamped to 0..duration_ms. Seeks the
+## player when a stream is loaded (preserving the paused state); always
+## emits playhead_changed.
+func seek_ms(time_ms: float) -> void:
+	if beatmap == null:
+		return
+	var clamped: float = clampf(time_ms, 0.0, float(beatmap.duration_ms()))
+	playhead_ms = clamped
+	_last_pos_ms = clamped
+	if audio_player.stream != null:
+		# Godot 4.7.2's AudioStreamPlayer.seek() takes a single argument;
+		# preserve the paused state explicitly (same pattern as AudioManager).
+		var was_paused: bool = audio_player.stream_paused
+		audio_player.seek(clamped / 1000.0)
+		if was_paused:
+			audio_player.stream_paused = true
+	_update_slider()
+	playhead_changed.emit(playhead_ms)
+
+
+## Headless-safe playhead clock, mirroring AudioManager._process: use the
+## player's stream position when it advances, otherwise accumulate delta so
+## the clock stays monotonic with the dummy audio driver. Ends the run when
+## the playhead reaches duration_ms (the contract clamps it there).
+func _process(delta: float) -> void:
+	if not is_playing:
+		return
+	if audio_player.stream_paused:
+		return
+	if audio_player.is_playing():
+		var pos_ms: float = audio_player.get_playback_position() * 1000.0
+		if pos_ms > _last_pos_ms:
+			_last_pos_ms = pos_ms
+			playhead_ms = _last_pos_ms
+			_emit_playhead()
+			_check_playback_end()
+			return
+	# Position not advancing (headless dummy driver or stream startup):
+	# fall back to delta accumulation so the clock stays monotonic.
+	_last_pos_ms += delta * 1000.0
+	playhead_ms = _last_pos_ms
+	_emit_playhead()
+	_check_playback_end()
+
+
+func _emit_playhead() -> void:
+	_update_slider()
+	playhead_changed.emit(playhead_ms)
+
+
+## Natural stream end (headed mode): keep the playhead at the end position.
+func _on_audio_finished() -> void:
+	is_playing = false
+	_paused = false
+	if beatmap != null:
+		playhead_ms = float(beatmap.duration_ms())
+		_last_pos_ms = playhead_ms
+		_update_slider()
+		playhead_changed.emit(playhead_ms)
+
+
+## Clamp the playhead at duration_ms and stop the transport when reached.
+func _check_playback_end() -> void:
+	if beatmap == null:
+		return
+	var duration: float = float(beatmap.duration_ms())
+	if playhead_ms >= duration:
+		playhead_ms = duration
+		_last_pos_ms = duration
+		is_playing = false
+		_paused = false
+		if audio_player.stream != null:
+			audio_player.stop()
+		_update_slider()
+		playhead_changed.emit(playhead_ms)
+
+
+func _on_seek_value_changed(value: float) -> void:
+	if _syncing_slider:
+		return
+	seek_ms(value)
+
+
+func _update_slider() -> void:
+	_syncing_slider = true
+	seek_slider.value = clampf(playhead_ms, 0.0, seek_slider.max_value)
+	_syncing_slider = false
+
+
+# --- Note mutations (the editor owns all writes to beatmap.notes) ---
+
+
+## Append a note at time_ms on side. Returns false (never crashes) for a
+## missing beatmap, an unknown side, a non-finite or negative time, or an
+## exact duplicate (time, side) — duplicates are invalid per contract §8,
+## so the editor prevents them instead of creating an unsavable chart.
+func add_note(side: String, time_ms: float) -> bool:
+	if beatmap == null or not is_editing:
+		return false
+	if not BeatmapScript.VALID_SIDES.has(side):
+		return false
+	if not is_finite(time_ms) or time_ms < 0.0:
+		return false
+	var note_time: int = int(round(time_ms))
+	if _has_note(note_time, side):
+		return false
+	push_undo()
+	beatmap.notes.append({"time": note_time, "side": side})
+	beatmap.sort_notes()
+	_refresh_after_mutation()
+	return true
+
+
+## Remove the note at index. False for a missing beatmap or out-of-range
+## index; success pushes an undo snapshot first.
+func delete_note(index: int) -> bool:
+	if beatmap == null or not is_editing:
+		return false
+	if index < 0 or index >= beatmap.notes.size():
+		return false
+	push_undo()
+	beatmap.notes.remove_at(index)
+	_refresh_after_mutation()
+	return true
+
+
+## Move the note at index to new_time_ms. False for a missing beatmap, an
+## out-of-range index, a non-finite or negative time, or a move that would
+## collide with another note on the same (time, side) pair.
+func move_note(index: int, new_time_ms: float) -> bool:
+	if beatmap == null or not is_editing:
+		return false
+	if index < 0 or index >= beatmap.notes.size():
+		return false
+	if not is_finite(new_time_ms) or new_time_ms < 0.0:
+		return false
+	var note_time: int = int(round(new_time_ms))
+	var note: Dictionary = beatmap.notes[index]
+	if _has_note(note_time, str(note["side"]), index):
+		return false
+	push_undo()
+	note["time"] = note_time
+	beatmap.sort_notes()
+	_refresh_after_mutation()
+	return true
+
+
+## True when a note with (note_time, side) exists; except_index skips the
+## note being moved so a move onto its own position is not a collision.
+func _has_note(note_time: int, side: String, except_index: int = -1) -> bool:
+	for i: int in range(beatmap.notes.size()):
+		if i == except_index:
+			continue
+		var note: Dictionary = beatmap.notes[i]
+		if int(note["time"]) == note_time and str(note["side"]) == side:
+			return true
+	return false
+
+
+## Snapshot the current note array before a mutation (deep copy; the
+## snapshot must not alias the live array). Bounded at MAX_UNDO entries.
+func push_undo() -> void:
+	_undo.append({"notes": beatmap.notes.duplicate(true)})
+	if _undo.size() > MAX_UNDO:
+		_undo.pop_front()
+
+
+## Restore the most recent snapshot (re-sorted, then refreshed + emitted).
+## A no-op when the undo stack is empty.
+func undo() -> void:
+	if _undo.is_empty() or beatmap == null:
+		return
+	var snapshot: Dictionary = _undo.pop_back()
+	beatmap.notes = snapshot["notes"]
+	beatmap.sort_notes()
+	_refresh_after_mutation()
+
+
+func _refresh_after_mutation() -> void:
+	_refresh_info()
+	_refresh_timeline()
+	beatmap_changed.emit()
+
+
+## Info line: title, difficulty, and note count (acceptance criterion 1).
+func _refresh_info() -> void:
+	if beatmap == null:
+		info_label.text = "No beatmap loaded"
+		return
+	info_label.text = "%s — %s — %d notes" % [
+			beatmap.title, beatmap.difficulty, beatmap.notes.size()]
+
+
+## Push the current state to the timeline control. TimelineControl is
+## script-less until Task 2, so the call is guarded by has_method.
+func _refresh_timeline() -> void:
+	if beatmap == null:
+		return
+	seek_slider.max_value = maxf(float(beatmap.duration_ms()), 1.0)
+	if timeline.has_method("set_data"):
+		timeline.set_data(beatmap.notes, beats_ms, beatmap.duration_ms())
+
+
+## Validate the chart, write user://beatmaps/<id>_<difficulty>.json, and
+## hand it to GameSession on success (README data flow). Any failure emits
+## save_failed with a friendly message and shows the error dialog.
+func save() -> void:
+	var message: String = ""
+	if beatmap == null:
+		message = "No beatmap loaded."
+		save_failed.emit(message)
+		_show_error(message)
+		return
+	var problems: PackedStringArray = beatmap.validate()
+	if not problems.is_empty():
+		message = "Chart validation failed: " + "; ".join(problems)
+		save_failed.emit(message)
+		_show_error(message)
+		return
+	var dir_err: Error = DirAccess.make_dir_recursive_absolute(BEATMAPS_DIR)
+	if dir_err != OK and dir_err != ERR_ALREADY_EXISTS:
+		message = "Could not create the beatmaps folder (error %d)." % dir_err
+		save_failed.emit(message)
+		_show_error(message)
+		return
+	var save_path: String = "%s/%s_%s.json" % [BEATMAPS_DIR, beatmap.id, beatmap.difficulty.to_lower()]
+	var save_err: Error = beatmap.save_to_file(save_path)
+	if save_err != OK:
+		message = "Could not save the chart (error %d)." % save_err
+		save_failed.emit(message)
+		_show_error(message)
+		return
+	GameSession.selected_beatmap = beatmap
+	save_completed.emit(save_path)
+
+
+## Enable or disable every editing control. The no-beatmap error state calls
+## this with false (task step 3); Task 9's regenerate flow reuses it.
+func _set_editing_enabled(enabled: bool) -> void:
+	is_editing = enabled
+	save_button.disabled = not enabled
+	cancel_button.disabled = not enabled
+	play_button.disabled = not enabled
+	pause_button.disabled = not enabled
+	stop_button.disabled = not enabled
+	seek_slider.editable = enabled
+
+
+## Cancel leaves the editor and returns to the upload wizard. Phase 5
+## rewires this to the song browser once the menu flow exists.
+func _on_cancel_pressed() -> void:
+	get_tree().change_scene_to_file(WIZARD_SCENE_PATH)
+
+
+## Log and surface a friendly error in the shared dialog.
+func _show_error(message: String) -> void:
+	push_error("[BeatmapEditor] %s" % message)
+	error_dialog.dialog_text = message
+	error_dialog.popup_centered()
+
+
+## Task step 8: stop the player, release the stream, and disconnect every
+## signal this controller wired up (guarded so re-entry is safe).
+func _exit_tree() -> void:
+	if audio_player != null:
+		if audio_player.is_playing():
+			audio_player.stop()
+		audio_player.stream = null
+		if audio_player.finished.is_connected(_on_audio_finished):
+			audio_player.finished.disconnect(_on_audio_finished)
+	if play_button != null and play_button.pressed.is_connected(play):
+		play_button.pressed.disconnect(play)
+	if pause_button != null and pause_button.pressed.is_connected(pause):
+		pause_button.pressed.disconnect(pause)
+	if stop_button != null and stop_button.pressed.is_connected(stop):
+		stop_button.pressed.disconnect(stop)
+	if seek_slider != null and seek_slider.value_changed.is_connected(_on_seek_value_changed):
+		seek_slider.value_changed.disconnect(_on_seek_value_changed)
+	if save_button != null and save_button.pressed.is_connected(save):
+		save_button.pressed.disconnect(save)
+	if cancel_button != null and cancel_button.pressed.is_connected(_on_cancel_pressed):
+		cancel_button.pressed.disconnect(_on_cancel_pressed)
