@@ -1,11 +1,15 @@
 extends Control
 ## Upload wizard — three-step upload UI (Phase 3 Task 3, Issue #72) with the
-## full Task 6 orchestration (Issue tracked under #75).
+## full Task 6 orchestration and Task 7 file handling (issue tracked under
+## #75).
 ##
 ## Steps: 1) pick a WAV/OGG/MP3 file, 2) choose a difficulty, 3) processing.
-## Task 6 wires the pipeline: validate pick -> BeatDetector on a worker
-## thread (progress 0-70%) -> BeatmapGenerator (70-100%) -> Beatmap v1 saved
-## to user://beatmaps/<id>_<difficulty>.json -> GameSession.pending_beatmap
+## Task 6 wires the pipeline; Task 7 adds AudioFileService: the pick is
+## validated (extension/existence/100 MB) and copied into user://songs/,
+## and OGG/MP3 are converted to WAV for analysis when ffmpeg is available:
+## validate+copy pick -> BeatDetector on a worker thread (progress 0-70%)
+## -> BeatmapGenerator (70-100%) -> Beatmap v1 saved to
+## user://beatmaps/<id>_<difficulty>.json -> GameSession.pending_beatmap
 ## -> beatmap editor scene (Phase 4; until then the wizard reports success).
 ##
 ## Step containers are toggled with `visible` only (task-03 pitfall:
@@ -37,12 +41,9 @@ const STEP_INACTIVE_COLOR: Color = Color(0.55, 0.58, 0.62)
 const BeatmapScript := preload("res://scripts/core/beatmap.gd")
 const BeatDetectorScript := preload("res://scripts/audio/beat_detector.gd")
 const BeatmapGeneratorScript := preload("res://scripts/audio/beatmap_generator.gd")
-
-## Extensions the FileDialog offers and the pipeline accepts (Task 7 adds
-## OGG/MP3 -> WAV conversion via ffmpeg; until then only WAV can be analyzed).
-const SUPPORTED_EXTENSIONS: Array[String] = ["wav", "ogg", "mp3"]
-## Hard upload size limit (Task 6 step 2; formalized by Task 7's service).
-const MAX_FILE_BYTES: int = 100 * 1024 * 1024
+## Task 7: extension/size validation, copy into user://songs/, and OGG/MP3
+## -> WAV conversion for analysis live in the service (single source of truth).
+const AudioFileServiceScript := preload("res://scripts/audio/audio_file_service.gd")
 ## Detection maps onto 0-70% of the progress bar; generation takes 70-100%.
 const DETECT_PROGRESS_MAX: float = 70.0
 ## Where generated charts are stored (contracts §8).
@@ -156,27 +157,28 @@ func _on_pick_pressed() -> void:
 	file_dialog.popup_centered()
 
 
-## Validate the picked file (extension, size, duration readout) and store it.
-## Task 6 step 2. Invalid picks never replace the previous selection.
+## Validate the picked file through AudioFileService (extension, existence,
+## 100 MB cap), copy it into user://songs/, and store the copied path — the
+## Beatmap's audio_path must be a res:// or user:// path (contracts §8), so
+## the copy is mandatory, not optional. Task 7 step 2. Invalid picks never
+## replace the previous selection.
 func _on_file_picked(path: String) -> void:
-	var ext: String = path.get_extension().to_lower()
-	if not SUPPORTED_EXTENSIONS.has(ext):
-		_fail("Unsupported file format '.%s'. Please pick a WAV, OGG, or MP3 file." % ext)
+	var problem: String = AudioFileServiceScript.validate(path)
+	if not problem.is_empty():
+		_fail(problem)
 		return
-	if FileAccess.file_exists(path):
-		var file: FileAccess = FileAccess.open(path, FileAccess.READ)
-		if file != null:
-			var size_bytes: int = file.get_length()
-			file.close()
-			if size_bytes > MAX_FILE_BYTES:
-				_fail("File is too large (%d MB). The limit is 100 MB."
-						% int(size_bytes / (1024.0 * 1024.0)))
-				return
-	_selected_path = path
-	file_label.text = path.get_file()
-	meta_label.text = _describe_file(path)
+	var slug: String = BeatmapScript.slugify(path.get_file().get_basename())
+	if slug.is_empty():
+		slug = "untitled"
+	var copy: Dictionary = AudioFileServiceScript.copy_to_user_songs(path, slug)
+	if not copy["ok"]:
+		_fail(str(copy["error"]))
+		return
+	_selected_path = str(copy["path"])
+	file_label.text = _selected_path.get_file()
+	meta_label.text = _describe_file(_selected_path)
 	_refresh_nav()
-	file_selected.emit(path)
+	file_selected.emit(_selected_path)
 
 
 ## Secondary line under the filename: duration when the WAV header is
@@ -223,14 +225,15 @@ func _on_continue_pressed() -> void:
 
 
 ## Task 6 step 4: switch to Processing, spin up a BeatDetector, connect its
-## three signals, and start the worker-thread analysis.
+## three signals, and start the worker-thread analysis. Task 7: OGG/MP3 are
+## converted to WAV for analysis first (ffmpeg required; the original upload
+## in user://songs/ stays the playback source and the Beatmap's audio_path).
 func _start_processing() -> void:
 	if _uploading:
 		return
-	# Only WAV exposes PCM in Godot 4.7 (Phase 3 scope decision); Task 7 adds
-	# ffmpeg conversion for OGG/MP3.
-	if _selected_path.get_extension().to_lower() != "wav":
-		_fail("Beat detection requires a WAV file. Please upload a WAV or install ffmpeg.")
+	var wav: Dictionary = AudioFileServiceScript.ensure_wav_for_analysis(_selected_path)
+	if not wav["ok"]:
+		_fail(str(wav["error"]))
 		return
 	_uploading = true
 	_show_step(Step.PROCESSING)
@@ -242,7 +245,7 @@ func _start_processing() -> void:
 	_detector.progress_changed.connect(_on_detection_progress)
 	_detector.detection_finished.connect(_on_detection_finished)
 	_detector.detection_failed.connect(_on_detection_failed)
-	_detector.detect_beats_async(_selected_path)
+	_detector.detect_beats_async(str(wav["wav_path"]))
 
 
 ## Detection progress is 0-100 on the detector; map onto 0-70% of the bar.
