@@ -82,6 +82,11 @@ func _ready() -> void:
 	save_button.pressed.connect(save)
 	cancel_button.pressed.connect(_on_cancel_pressed)
 	audio_player.finished.connect(_on_audio_finished)
+	# Task 2 wiring: the timeline asks the editor to seek, and the editor
+	# pushes its playhead into the timeline (guarded, existing style).
+	if timeline.has_signal("seek_requested"):
+		timeline.seek_requested.connect(_on_timeline_seek_requested)
+	playhead_changed.connect(_on_playhead_for_timeline)
 
 	# Phase 3 exit criterion: the wizard hands the fresh chart over through
 	# pending_beatmap (consumed exactly once); a re-opened editor falls back
@@ -295,6 +300,17 @@ func _on_seek_value_changed(value: float) -> void:
 	seek_ms(value)
 
 
+## Task 2: a left click on the timeline seeks the editor to the clicked time.
+func _on_timeline_seek_requested(time_ms: float) -> void:
+	seek_ms(time_ms)
+
+
+## Task 2: push the playhead into the timeline so its marker follows audio.
+func _on_playhead_for_timeline(time_ms: float) -> void:
+	if timeline.has_method("set_playhead"):
+		timeline.set_playhead(time_ms)
+
+
 func _update_slider() -> void:
 	_syncing_slider = true
 	seek_slider.value = clampf(playhead_ms, 0.0, seek_slider.max_value)
@@ -405,8 +421,8 @@ func _refresh_info() -> void:
 			beatmap.title, beatmap.difficulty, beatmap.notes.size()]
 
 
-## Push the current state to the timeline control. TimelineControl is
-## script-less until Task 2, so the call is guarded by has_method.
+## Push the current state to the timeline control. The call stays guarded by
+## has_method (defensive style; the Task 2 script always provides it).
 func _refresh_timeline() -> void:
 	if beatmap == null:
 		return
@@ -494,3 +510,9 @@ func _exit_tree() -> void:
 		save_button.pressed.disconnect(save)
 	if cancel_button != null and cancel_button.pressed.is_connected(_on_cancel_pressed):
 		cancel_button.pressed.disconnect(_on_cancel_pressed)
+	# Task 2 wiring teardown (guarded, same pattern as above).
+	if timeline != null and timeline.has_signal("seek_requested") \
+			and timeline.seek_requested.is_connected(_on_timeline_seek_requested):
+		timeline.seek_requested.disconnect(_on_timeline_seek_requested)
+	if playhead_changed.is_connected(_on_playhead_for_timeline):
+		playhead_changed.disconnect(_on_playhead_for_timeline)

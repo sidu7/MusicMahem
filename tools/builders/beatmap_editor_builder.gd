@@ -1,7 +1,8 @@
 ## Scene builder: beatmap_editor.tscn
-## Generates the Phase 4 beatmap editor (Task 1, Issue #77): root Control
-## with beatmap_editor.gd, a Music-bus AudioStreamPlayer, the info label,
-## the TimelinePanel/TimelineControl pair (script-less until Task 2), the
+## Generates the Phase 4 beatmap editor (Task 1, Issue #77; timeline script
+## added by Task 2, Issue #78): root Control with beatmap_editor.gd, a
+## Music-bus AudioStreamPlayer, the info label, the TimelinePanel/
+## TimelineControl pair (timeline_control.gd since Task 2), the
 ## TransportBar (Play/Pause/Stop + SeekSlider), the BottomBar (Save/Cancel),
 ## and the shared ErrorDialog. Every node's owner is the packed root.
 ## Usage: godot --headless --path . -s res://tools/builders/beatmap_editor_builder.gd
@@ -81,12 +82,18 @@ func _build_editor_scene() -> void:
 	root.add_child(timeline_panel)
 	timeline_panel.owner = root
 
-	# TimelineControl — drawing surface; script-less until Task 2 (the
-	# editor bridges to it via has_method("set_data")).
+	# TimelineControl — drawing surface with the Task 2 (Issue #78) script
+	# attached (timeline_control.gd: no autoload refs, so set_script() works
+	# in -s mode and pack() carries the reference normally).
 	var timeline_control := Control.new()
 	timeline_control.name = "TimelineControl"
 	timeline_control.anchor_right = 1.0
 	timeline_control.anchor_bottom = 1.0
+	var tl_script: Script = load("res://scripts/ui/timeline_control.gd")
+	if tl_script == null:
+		push_error("[BeatmapEditorBuilder] timeline_control.gd failed to load")
+		return
+	timeline_control.set_script(tl_script)
 	timeline_panel.add_child(timeline_control)
 	timeline_control.owner = root
 
