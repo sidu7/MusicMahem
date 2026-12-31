@@ -1,23 +1,23 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/ui/upload_wizard.gd" id="1_ikn4k"]
+[ext_resource type="Script" path="res://scripts/ui/upload_wizard.gd" id="1_60857"]
+[sub_resource type="ButtonGroup" id="ButtonGroup_88jdy"]
 
-[sub_resource type="ButtonGroup" id="ButtonGroup_37re2"]
+[node name="UploadWizard" type="Control" unique_id=1302087137]
 
-[node name="UploadWizard" type="Control" unique_id=180975888]
+script = ExtResource("1_60857")
 layout_mode = 3
 anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
-script = ExtResource("1_ikn4k")
 
-[node name="Background" type="ColorRect" parent="." unique_id=1399759229]
+[node name="Background" type="ColorRect" parent="." unique_id=1781602371]
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.08, 0.09, 0.11, 1)
 
-[node name="StepIndicator" type="HBoxContainer" parent="." unique_id=1574748273]
+[node name="StepIndicator" type="HBoxContainer" parent="." unique_id=234569503]
 layout_mode = 0
 anchor_right = 1.0
 offset_left = 24.0
@@ -27,22 +27,22 @@ offset_bottom = 52.0
 theme_override_constants/separation = 32
 alignment = 1
 
-[node name="Step1Label" type="Label" parent="StepIndicator" unique_id=723869899]
+[node name="Step1Label" type="Label" parent="StepIndicator" unique_id=385172158]
 layout_mode = 2
 text = "1. File"
 horizontal_alignment = 1
 
-[node name="Step2Label" type="Label" parent="StepIndicator" unique_id=18833802]
+[node name="Step2Label" type="Label" parent="StepIndicator" unique_id=1980736516]
 layout_mode = 2
 text = "2. Difficulty"
 horizontal_alignment = 1
 
-[node name="Step3Label" type="Label" parent="StepIndicator" unique_id=967968683]
+[node name="Step3Label" type="Label" parent="StepIndicator" unique_id=207665795]
 layout_mode = 2
 text = "3. Processing"
 horizontal_alignment = 1
 
-[node name="StepPanel" type="VBoxContainer" parent="." unique_id=1030049314]
+[node name="StepPanel" type="VBoxContainer" parent="." unique_id=1890656631]
 layout_mode = 0
 anchor_left = 0.5
 anchor_top = 0.5
@@ -54,82 +54,92 @@ offset_right = 220.0
 offset_bottom = 140.0
 theme_override_constants/separation = 16
 
-[node name="FileStep" type="VBoxContainer" parent="StepPanel" unique_id=196856149]
+[node name="FileStep" type="VBoxContainer" parent="StepPanel" unique_id=1571812552]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="PickButton" type="Button" parent="StepPanel/FileStep" unique_id=1112289730]
+[node name="PickButton" type="Button" parent="StepPanel/FileStep" unique_id=119762167]
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 text = "Pick Audio File..."
 
-[node name="FileLabel" type="Label" parent="StepPanel/FileStep" unique_id=1733874228]
+[node name="FileLabel" type="Label" parent="StepPanel/FileStep" unique_id=226015755]
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 text = "No file selected"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="FileDialog" type="FileDialog" parent="StepPanel/FileStep" unique_id=1823292308]
+[node name="MetaLabel" type="Label" parent="StepPanel/FileStep" unique_id=1941870748]
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="FileDialog" type="FileDialog" parent="StepPanel/FileStep" unique_id=574981224]
 title = "Open a File"
 file_mode = 0
 access = 2
 filters = PackedStringArray("*.wav ; WAV audio", "*.ogg ; OGG audio", "*.mp3 ; MP3 audio")
 
-[node name="DifficultyStep" type="VBoxContainer" parent="StepPanel" unique_id=1455613539]
+[node name="DifficultyStep" type="VBoxContainer" parent="StepPanel" unique_id=1959325792]
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="EasyButton" type="Button" parent="StepPanel/DifficultyStep" unique_id=1699508089]
+[node name="EasyButton" type="Button" parent="StepPanel/DifficultyStep" unique_id=505194664]
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 toggle_mode = true
-button_group = SubResource("ButtonGroup_37re2")
+button_group = SubResource("ButtonGroup_88jdy")
 text = "Easy"
 
-[node name="NormalButton" type="Button" parent="StepPanel/DifficultyStep" unique_id=372866802]
+[node name="NormalButton" type="Button" parent="StepPanel/DifficultyStep" unique_id=474709760]
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 toggle_mode = true
-button_group = SubResource("ButtonGroup_37re2")
+button_group = SubResource("ButtonGroup_88jdy")
 text = "Normal"
 
-[node name="HardButton" type="Button" parent="StepPanel/DifficultyStep" unique_id=226349496]
+[node name="HardButton" type="Button" parent="StepPanel/DifficultyStep" unique_id=105982326]
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 toggle_mode = true
-button_group = SubResource("ButtonGroup_37re2")
+button_group = SubResource("ButtonGroup_88jdy")
 text = "Hard"
 
-[node name="ExpertButton" type="Button" parent="StepPanel/DifficultyStep" unique_id=1500816163]
+[node name="ExpertButton" type="Button" parent="StepPanel/DifficultyStep" unique_id=231931011]
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 toggle_mode = true
-button_group = SubResource("ButtonGroup_37re2")
+button_group = SubResource("ButtonGroup_88jdy")
 text = "Expert"
 
-[node name="ProcessingStep" type="VBoxContainer" parent="StepPanel" unique_id=1925850923]
+[node name="ProcessingStep" type="VBoxContainer" parent="StepPanel" unique_id=1520691417]
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="ProgressBar" type="ProgressBar" parent="StepPanel/ProcessingStep" unique_id=1844178473]
+[node name="ProgressBar" type="ProgressBar" parent="StepPanel/ProcessingStep" unique_id=1488344259]
 custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
 step = 1.0
 show_percentage = false
 
-[node name="StatusLabel" type="Label" parent="StepPanel/ProcessingStep" unique_id=1733128165]
+[node name="StatusLabel" type="Label" parent="StepPanel/ProcessingStep" unique_id=1645343770]
 layout_mode = 2
 text = "Ready"
 horizontal_alignment = 1
 
-[node name="ErrorDialog" type="AcceptDialog" parent="." unique_id=1443996913]
+[node name="CancelButton" type="Button" parent="StepPanel/ProcessingStep" unique_id=1697675287]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Cancel"
+
+[node name="ErrorDialog" type="AcceptDialog" parent="." unique_id=1438364654]
 title = "Upload Error"
 ok_button_text = "OK"
 
-[node name="NavigationBar" type="HBoxContainer" parent="." unique_id=654761291]
+[node name="NavigationBar" type="HBoxContainer" parent="." unique_id=1568639500]
 layout_mode = 0
 anchor_top = 1.0
 anchor_right = 1.0
@@ -141,13 +151,13 @@ offset_bottom = -24.0
 theme_override_constants/separation = 12
 alignment = 2
 
-[node name="BackButton" type="Button" parent="NavigationBar" unique_id=557125429]
+[node name="BackButton" type="Button" parent="NavigationBar" unique_id=1420297619]
 custom_minimum_size = Vector2(100, 40)
 layout_mode = 2
 disabled = true
 text = "Back"
 
-[node name="ContinueButton" type="Button" parent="NavigationBar" unique_id=703637651]
+[node name="ContinueButton" type="Button" parent="NavigationBar" unique_id=1408664285]
 custom_minimum_size = Vector2(100, 40)
 layout_mode = 2
 disabled = true

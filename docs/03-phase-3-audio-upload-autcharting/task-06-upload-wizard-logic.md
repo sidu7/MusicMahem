@@ -1,8 +1,8 @@
 # Task 6 — Upload Wizard Logic
 
 > **Phase:** Phase 3 — Audio Upload & Auto-Charting  
-> **Status:** ⬜ TODO  
-> **Issue:** none (tracked under #75)  
+> **Status:** ✅ DONE  
+> **Issue:** #75 (tracked; see completion note on criteria vs. task-07 overlap)  
 > **Branch:** `feature/p3-task6-upload-wizard-logic`  
 > **Depends on:** Tasks 2–5  
 > **Blocks:** Tasks 7–8, Phase 4
@@ -59,12 +59,23 @@ func _on_detection_failed(message: String) -> void
 
 ## Acceptance Criteria
 
-- [ ] A valid WAV reaches the editor with a saved JSON chart.
-- [ ] Progress bar advances and the UI stays responsive.
-- [ ] Cancel during detection returns to the difficulty step without saving.
-- [ ] A detection error returns to the file step with a friendly message.
-- [ ] Title defaults to the filename slug when no metadata exists.
-- [ ] `GameSession.pending_beatmap` is set exactly once.
+- [x] A valid WAV reaches the editor with a saved JSON chart. *(Chart JSON is saved to `user://beatmaps/<id>_<difficulty>.json` and `GameSession.pending_beatmap` is set; the scene change to `res://scenes/beatmap_editor.tscn` is guarded by `ResourceLoader.exists()` because the editor scene lands in Phase 4. Verified end-to-end up to the save + handoff in `tools/tests/test_upload_wizard_logic.gd` case (e) and `tools/tests/test_upload_wizard.gd` case (e).)*
+- [x] Progress bar advances and the UI stays responsive. *(Detection mapped 0–70%, generation 70–100%; detection runs on a worker thread via `BeatDetector.detect_beats_async`. Logic suite asserts progress reaches 100 and the wizard stays in the tree.)*
+- [x] Cancel during detection returns to the difficulty step without saving. *(Logic suite case (d): cancel in the same frame as start; progress resets to 0, status to "Ready", `pending_beatmap` stays null, no chart JSON written.)*
+- [x] A detection error returns to the file step with a friendly message. *(Logic suite cases (b)/(c): corrupt WAV → friendly `ErrorDialog` message, `upload_failed` fires once, OK returns to the file step, Continue re-enabled, nothing saved.)*
+- [x] Title defaults to the filename slug when no metadata exists. *(Beatmap id/title come from `Beatmap.slugify(filename basename)` with an "untitled" fallback; logic suite asserts the slug-derived id.)*
+- [x] `GameSession.pending_beatmap` is set exactly once. *(Logic suite counts `upload_completed` emissions and asserts `pending_beatmap` is unchanged after completion.)*
+
+## Completion Notes (2026-12-31)
+
+- **`--check-only -s res://scripts/ui/upload_wizard.gd` cannot pass by design:** under `-s` (SceneTree script mode) autoload identifiers are never registered, so the bare `GameSession` reference at line 296 fails to compile (`Identifier not found: GameSession`). This is a tooling limitation, not a script defect — the committed Task 3 wizard had the same class of issue. Authoritative verification is the main-scene runtime suites, which instantiate the wizard with the real autoload tree and pass with zero `SCRIPT ERROR`/`Parse Error`.
+- **Runtime suites (main scene, exit 0):**
+  - `godot --headless --path . res://tools/tests/test_upload_wizard_logic.tscn` → 47/47 checks (full pipeline, corrupt-WAV error path, cancel, unsupported extension, BPM 120±2, sorted notes, JSON reload, progress 100%).
+  - `godot --headless --path . res://tools/tests/test_upload_wizard.tscn` → 54/54 checks (Task 3 scene-regression suite, reconciled with the Task 6 async pipeline; case (e) drives the real detection→generation→save→`pending_beatmap` flow).
+  - `godot --headless --path . -s res://tools/validate_project.gd` → all structural checks OK, including the new `GameSession` autoload.
+  - `godot --headless --path . --quit-after 300` → exit 0, gameplay proof prints (notes spawned from the 118-note chart), zero `SCRIPT ERROR`/`Parse Error`.
+- **Pre-existing exit diagnostics (not introduced here):** `--quit-after` force-quits mid-playback, so the baseline `origin/main` run reproduces the identical `WARNING: 2 ObjectDB instances were leaked at exit` + `ERROR: 1 resources still in use at exit` (verified in a clean worktree of a655783 after `--import`). Tracked as a separate gameplay-teardown concern, out of scope for Task 6.
+- **Scope boundary:** copy-to-`user://songs/` + ffmpeg conversion for OGG/MP3 belongs to Task 7 (`audio_file_service.gd`). The wizard currently shows a friendly error for non-WAV input pending that service.
 
 ## Verification
 

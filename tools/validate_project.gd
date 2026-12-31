@@ -1,6 +1,6 @@
 ## R6 structural validation for the Phase 1 stabilization gate.
 ## Checks (per docs/implementation-phases.md R6):
-##   - autoloads exist (AudioManager, ScoringSystem, InputManager)
+##   - autoloads exist (AudioManager, ScoringSystem, InputManager, GameSession)
 ##   - gameplay.tscn root has gameplay.gd
 ##   - required nodes exist (NoteContainer, Drum, Effects, UILayer/HUD, UILayer/Judgment)
 ##   - GameConstants values match docs/00-project-contracts.md
@@ -48,7 +48,7 @@ func _ok(label: String, condition: bool, detail: String = "") -> void:
 
 func _check_autoloads() -> void:
 	print("[validate] Autoloads:")
-	for name in ["AudioManager", "ScoringSystem", "InputManager"]:
+	for name in ["AudioManager", "ScoringSystem", "InputManager", "GameSession"]:
 		var path: String = ProjectSettings.get_setting("autoload/%s" % name, "")
 		_ok("autoload %s" % name, not path.is_empty(), path)
 

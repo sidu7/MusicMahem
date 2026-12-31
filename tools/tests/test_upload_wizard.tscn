@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools/tests/test_upload_wizard.gd" id="1_2tna6"]
+
+[node name="TestUploadWizard" type="Node" unique_id=1731155100]
+script = ExtResource("1_2tna6")
