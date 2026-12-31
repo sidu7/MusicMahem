@@ -181,7 +181,9 @@ func _check_audio_file_service() -> void:
 		return
 	_ok("declares class_name AudioFileService",
 			script.get_global_name() == "AudioFileService", script.get_global_name())
-	for method in ["validate", "copy_to_user_songs", "ensure_wav_for_analysis", "ffmpeg_available"]:
+	for method in ["validate", "duration_seconds", "destination_path",
+			"unique_destination_path", "copy_to_user_songs",
+			"ensure_wav_for_analysis", "ffmpeg_available"]:
 		_ok("has static %s()" % method,
 				script.get_script_method_list().any(
 					func(m: Dictionary) -> bool: return m.name == method))
@@ -191,3 +193,7 @@ func _check_audio_file_service() -> void:
 	_ok("SUPPORTED_EXTENSIONS == wav/ogg/mp3",
 			constants.get("SUPPORTED_EXTENSIONS") == ["wav", "ogg", "mp3"],
 			str(constants.get("SUPPORTED_EXTENSIONS")))
+	_ok("MIN_DURATION_SECONDS == 5", constants.get("MIN_DURATION_SECONDS") == 5.0,
+			str(constants.get("MIN_DURATION_SECONDS")))
+	_ok("MAX_DURATION_SECONDS == 30 min", constants.get("MAX_DURATION_SECONDS") == 1800.0,
+			str(constants.get("MAX_DURATION_SECONDS")))

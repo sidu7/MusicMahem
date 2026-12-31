@@ -16,6 +16,9 @@ extends Node
 ##     with the right id/difficulty/bpm/notes.
 ##   - Progress reaches 100% and the wizard stays usable (the editor scene
 ##     arrives in Phase 4, so the wizard must not scene-change yet).
+##   - Task 8 error paths: the <5 s / >30 min duration gates, the duplicate
+##     overwrite/rename prompt, and the exact no-beats message on both the
+##     detection-failure and the <4-beat-floor paths.
 ##
 ## Run headless as the main scene (autoloads are required; do NOT use -s):
 ##   godot --headless --path . res://tools/tests/test_upload_wizard_logic.tscn
@@ -28,6 +31,15 @@ const TEST_WAV_RES: String = "res://assets/audio/test_120bpm.wav"
 const TEST_WAV_USER: String = "user://songs/test_120bpm.wav"
 const CORRUPT_WAV_USER: String = "user://corrupt_test.wav"
 const SAVED_CHART_PATH: String = "user://beatmaps/test_120bpm_normal.json"
+## Task 8 gate fixtures (written fresh by _prepare_fixtures on every run).
+const SHORT_WAV_USER: String = "user://short_test.wav"
+const LONG_WAV_USER: String = "user://long_test.wav"
+const SILENT_WAV_USER: String = "user://silent_test.wav"
+const DUP_SRC_USER: String = "user://dup_src.wav"
+const DUP_DEST_USER: String = "user://songs/dup_src.wav"
+const DUP_KEEP_USER: String = "user://songs/dup_src_2.wav"
+## Task 8 step 3: the exact message both no-beats paths must show.
+const NO_BEATS_MESSAGE: String = "No clear beats detected. Try a different song or use the editor."
 
 ## Detection of the 20 s test track takes well under a second; 900 frames
 ## (~15 s at 60 fps) is a generous timeout before a wait is declared failed.
@@ -45,7 +57,7 @@ var _failed_messages: Array[String] = []
 
 
 func _ready() -> void:
-	print("[test_upload_wizard_logic] === Upload wizard logic suite (Task 6) ===")
+	print("[test_upload_wizard_logic] === Upload wizard logic suite (Task 6 + Task 8) ===")
 	_beatmap_script = load(BEATMAP_SCRIPT_PATH)
 	if _beatmap_script == null:
 		printerr("[test_upload_wizard_logic] FATAL: failed to load beatmap.gd")
@@ -77,6 +89,10 @@ func _ready() -> void:
 	await _case_detection_error()
 	await _case_cancel_during_detection()
 	await _case_full_success()
+	await _case_short_track_warning()
+	await _case_long_track_confirm()
+	await _case_duplicate_prompt()
+	await _case_no_beats_message()
 
 	_report_and_quit()
 
@@ -277,19 +293,178 @@ func _case_full_success() -> void:
 	_check(_session.pending_beatmap == beatmap,
 			"pending_beatmap unchanged after completion (set exactly once)")
 
+	# Task 6 contract: after success the wizard stays on the Processing step
+	# (the editor scene arrives in Phase 4). The Task 8 gate cases below
+	# drive the FileDialog programmatically — which the real UI cannot do
+	# from Processing (FileStep is hidden) — so restore the File step to
+	# give them the valid starting state they simulate.
+	_wizard._show_step(_wizard.Step.FILE)
+
+
+## (f) Task 8 step 2 (short track): a < 5 s WAV opens the warning gate —
+## nothing is copied while it is open, and "Continue" commits the pick.
+func _case_short_track_warning() -> void:
+	print("[case f] short track warning gate")
+	_failed_messages.clear()
+	var error_dialog: AcceptDialog = _wizard.get_node("ErrorDialog")
+	var short_dialog: AcceptDialog = _wizard.get_node("ShortAudioDialog")
+	var dialog: FileDialog = _wizard.get_node("StepPanel/FileStep/FileDialog")
+	dialog.file_selected.emit(SHORT_WAV_USER)
+	await get_tree().process_frame
+	_check(short_dialog.visible, "short track opens the warning dialog")
+	_check(not error_dialog.visible, "a warning is not an error dialog")
+	_check(not FileAccess.file_exists("user://songs/short_test.wav"),
+			"nothing copied while the gate is open")
+	_check(_failed_messages.is_empty(), "the warning gate reports no failure")
+	short_dialog.get_ok_button().pressed.emit()
+	await get_tree().process_frame
+	_check(not short_dialog.visible, "warning dialog closes after Continue")
+	var label: Label = _wizard.get_node("StepPanel/FileStep/FileLabel")
+	_check(label.text == "short_test.wav",
+			"pick committed after Continue, got %s" % label.text)
+	var cont: Button = _wizard.get_node("NavigationBar/ContinueButton")
+	_check(not cont.disabled, "Continue enabled after the gated pick")
+
+
+## (g) Task 8 step 2 (long track): a > 30 min WAV asks for confirmation.
+## Cancel aborts with no copy and no error; "Continue Anyway" commits.
+func _case_long_track_confirm() -> void:
+	print("[case g] long track confirmation gate")
+	_failed_messages.clear()
+	var error_dialog: AcceptDialog = _wizard.get_node("ErrorDialog")
+	var long_dialog: ConfirmationDialog = _wizard.get_node("LongTrackDialog")
+	var dialog: FileDialog = _wizard.get_node("StepPanel/FileStep/FileDialog")
+	dialog.file_selected.emit(LONG_WAV_USER)
+	await get_tree().process_frame
+	_check(long_dialog.visible, "long track opens the confirmation dialog")
+	# Cancel: abort silently — no copy, no error, pending pick cleared.
+	long_dialog.get_cancel_button().pressed.emit()
+	await get_tree().process_frame
+	_check(_wizard._pending_pick_path.is_empty(), "cancel clears the pending pick")
+	_check(not FileAccess.file_exists("user://songs/long_test.wav"),
+			"cancel copies nothing")
+	_check(not error_dialog.visible and _failed_messages.is_empty(),
+			"cancel is not reported as a failure")
+	# Continue Anyway: commit the pick.
+	dialog.file_selected.emit(LONG_WAV_USER)
+	await get_tree().process_frame
+	_check(long_dialog.visible, "confirmation dialog reopens on a fresh pick")
+	long_dialog.get_ok_button().pressed.emit()
+	await get_tree().process_frame
+	_check(FileAccess.file_exists("user://songs/long_test.wav"),
+			"Continue Anyway commits the copy")
+	var label: Label = _wizard.get_node("StepPanel/FileStep/FileLabel")
+	_check(label.text == "long_test.wav",
+			"label updated after Continue Anyway, got %s" % label.text)
+
+
+## (h) Task 8 step 4 (duplicate): an existing destination name is never
+## overwritten silently. Cancel keeps the old file; Keep Both saves beside
+## it; Replace overwrites only after an explicit choice. The source is a
+## junk .wav — validate() checks extension/existence/size only, and the
+## gate decisions all happen before any detection.
+func _case_duplicate_prompt() -> void:
+	print("[case h] duplicate overwrite/rename prompt")
+	_failed_messages.clear()
+	var dup_dialog: AcceptDialog = _wizard.get_node("DuplicateDialog")
+	var dialog: FileDialog = _wizard.get_node("StepPanel/FileStep/FileDialog")
+	var src := FileAccess.open(DUP_SRC_USER, FileAccess.WRITE)
+	src.store_buffer("NEW UPLOAD CONTENT".to_ascii_buffer())
+	src.close()
+	var dest := FileAccess.open(DUP_DEST_USER, FileAccess.WRITE)
+	dest.store_buffer("OLD SONG CONTENT".to_ascii_buffer())
+	dest.close()
+
+	# Cancel: the old song stays byte-for-byte untouched.
+	dialog.file_selected.emit(DUP_SRC_USER)
+	await get_tree().process_frame
+	_check(dup_dialog.visible, "duplicate opens the prompt dialog")
+	dup_dialog.custom_action.emit(2)
+	await get_tree().process_frame
+	_check(not dup_dialog.visible, "prompt closes on Cancel")
+	_check(FileAccess.get_file_as_string(DUP_DEST_USER) == "OLD SONG CONTENT",
+			"Cancel leaves the existing song untouched")
+	_check(not FileAccess.file_exists(DUP_KEEP_USER), "Cancel creates no sibling")
+
+	# Keep Both: the upload lands beside the existing song.
+	dialog.file_selected.emit(DUP_SRC_USER)
+	await get_tree().process_frame
+	dup_dialog.custom_action.emit(1)
+	await get_tree().process_frame
+	_check(FileAccess.get_file_as_string(DUP_KEEP_USER) == "NEW UPLOAD CONTENT",
+			"Keep Both saves the upload as dup_src_2.wav")
+	_check(FileAccess.get_file_as_string(DUP_DEST_USER) == "OLD SONG CONTENT",
+			"Keep Both does not overwrite the existing song")
+
+	# Replace: the explicit overwrite choice wins.
+	dialog.file_selected.emit(DUP_SRC_USER)
+	await get_tree().process_frame
+	dup_dialog.custom_action.emit(0)
+	await get_tree().process_frame
+	_check(FileAccess.get_file_as_string(DUP_DEST_USER) == "NEW UPLOAD CONTENT",
+			"Replace overwrites after an explicit choice")
+	var label: Label = _wizard.get_node("StepPanel/FileStep/FileLabel")
+	_check(label.text == "dup_src.wav", "label updated after Replace, got %s" % label.text)
+
+
+## (i) Task 8 step 3 (no beats): a silent track fails detection with the
+## exact guidance message, and the <4-beat floor in the success handler
+## shows the same text (the detector fails such tracks instead of returning
+## them, so the floor is proven at the unit level).
+func _case_no_beats_message() -> void:
+	print("[case i] no-beats floor and exact message")
+	_failed_messages.clear()
+	var error_dialog: AcceptDialog = _wizard.get_node("ErrorDialog")
+	var dialog: FileDialog = _wizard.get_node("StepPanel/FileStep/FileDialog")
+	dialog.file_selected.emit(SILENT_WAV_USER)
+	await get_tree().process_frame
+	var cont: Button = _wizard.get_node("NavigationBar/ContinueButton")
+	cont.pressed.emit()
+	await get_tree().process_frame
+	var normal: Button = _wizard.get_node("StepPanel/DifficultyStep/NormalButton")
+	normal.button_pressed = true
+	cont.pressed.emit()
+	var waited: int = 0
+	while not error_dialog.visible and waited < WAIT_TIMEOUT_FRAMES:
+		await get_tree().process_frame
+		waited += 1
+	_check(error_dialog.visible, "silent track fails detection")
+	_check(error_dialog.dialog_text == NO_BEATS_MESSAGE,
+			"detector failure maps to the exact message, got %s" % error_dialog.dialog_text)
+	_check(_failed_messages.size() == 1 and _failed_messages[0] == NO_BEATS_MESSAGE,
+			"upload_failed carries the exact message, got %s" % str(_failed_messages))
+	error_dialog.get_ok_button().pressed.emit()
+	await get_tree().process_frame
+	# The <4-beat floor: drive the success handler directly.
+	_wizard._uploading = true
+	_wizard._on_detection_finished([], 120.0)
+	await get_tree().process_frame
+	_check(error_dialog.visible, "<4-beat floor shows the error dialog")
+	_check(error_dialog.dialog_text == NO_BEATS_MESSAGE,
+			"<4-beat floor shows the exact message, got %s" % error_dialog.dialog_text)
+	_check(not FileAccess.file_exists("user://beatmaps/silent_test_normal.json"),
+			"no chart saved for an unchartable track")
+	error_dialog.get_ok_button().pressed.emit()
+	await get_tree().process_frame
+
 
 # --- Helpers ---
 
 
-## Copy the committed click track into user://songs/, write a corrupt
-## WAV fixture for the error path, and clear any chart left by a previous
-## run so the cancel case's "nothing saved" check is meaningful (the suite
-## must be idempotent across runs).
+## Copy the committed click track into user://songs/, write the corrupt WAV
+## fixture and the Task 8 gate fixtures, and clear anything left by a
+## previous run so the idempotency-sensitive checks stay meaningful (stale
+## committed copies would trip the duplicate gate on re-runs).
 func _prepare_fixtures() -> void:
 	DirAccess.make_dir_recursive_absolute("user://songs")
 	DirAccess.make_dir_recursive_absolute("user://beatmaps")
 	if FileAccess.file_exists(SAVED_CHART_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVED_CHART_PATH))
+	for stale: String in ["user://songs/corrupt_test.wav", "user://songs/short_test.wav",
+			"user://songs/long_test.wav", "user://songs/silent_test.wav",
+			"user://beatmaps/silent_test_normal.json", DUP_DEST_USER, DUP_KEEP_USER]:
+		if FileAccess.file_exists(stale):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(stale))
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(TEST_WAV_RES)
 	if bytes.is_empty():
 		printerr("[test_upload_wizard_logic] FATAL: cannot read " + TEST_WAV_RES)
@@ -306,6 +481,66 @@ func _prepare_fixtures() -> void:
 	if corrupt != null:
 		corrupt.store_buffer("this is not a RIFF/WAV file at all".to_ascii_buffer())
 		corrupt.close()
+	# Task 8 gate fixtures. Byte counts are exact: 16-bit mono is 2 bytes
+	# per frame, so 44100*3 bytes at 44100 Hz is exactly 3 s (< 5 s warning
+	# gate) and 44100*10*2 bytes is exactly 10 s of silence (no beats).
+	# The long fixture is a 1 Hz WAV — 8 KB instead of ~160 MB — which the
+	# engine loads fine; 4000 frames = 4000 s > 30 min.
+	_write_wav(SHORT_WAV_USER, _build_wav(44100, 1, _zeros(44100 * 3)))
+	_write_wav(SILENT_WAV_USER, _build_wav(44100, 1, _zeros(44100 * 10 * 2)))
+	_write_wav(LONG_WAV_USER, _build_wav(1, 1, _zeros(8000)))
+
+
+func _write_wav(path: String, bytes: PackedByteArray) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(bytes)
+		f.close()
+
+
+func _zeros(byte_len: int) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.resize(byte_len)  # zero-filled (silence)
+	return b
+
+
+func _u16(v: int) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.append(v & 0xFF)
+	b.append((v >> 8) & 0xFF)
+	return b
+
+
+func _u32(v: int) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.append(v & 0xFF)
+	b.append((v >> 8) & 0xFF)
+	b.append((v >> 16) & 0xFF)
+	b.append((v >> 24) & 0xFF)
+	return b
+
+
+func _build_wav(sample_rate: int, channels: int, pcm: PackedByteArray) -> PackedByteArray:
+	var bits: int = 16
+	var byte_rate: int = sample_rate * channels * bits / 8
+	var block_align: int = channels * bits / 8
+	var data_size: int = pcm.size()
+	var out := PackedByteArray()
+	out.append_array("RIFF".to_ascii_buffer())
+	out.append_array(_u32(36 + data_size))
+	out.append_array("WAVE".to_ascii_buffer())
+	out.append_array("fmt ".to_ascii_buffer())
+	out.append_array(_u32(16))
+	out.append_array(_u16(1))  # PCM
+	out.append_array(_u16(channels))
+	out.append_array(_u32(sample_rate))
+	out.append_array(_u32(byte_rate))
+	out.append_array(_u16(block_align))
+	out.append_array(_u16(bits))
+	out.append_array("data".to_ascii_buffer())
+	out.append_array(_u32(data_size))
+	out.append_array(pcm)
+	return out
 
 
 func _on_completed(beatmap: Variant) -> void:

@@ -1,6 +1,6 @@
 # Phase 3 — Audio Upload & Auto-Charting
 
-> **Status:** 🟡 In progress. Tasks 1–7 (Beat detector, Threading, Upload wizard scene, Beatmap generator, Beatmap data model, Upload wizard logic, File handling) ✅ DONE; Task 8 TODO.
+> **Status:** ✅ All tasks DONE. Tasks 1–8 (Beat detector, Threading, Upload wizard scene, Beatmap generator, Beatmap data model, Upload wizard logic, File handling, Error handling) complete — unblocks Phase 4. Phase 3 exit criteria: run the Integration Test above.
 
 Read `docs/00-project-contracts.md` first.
 

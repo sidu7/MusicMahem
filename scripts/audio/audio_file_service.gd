@@ -4,6 +4,10 @@ extends RefCounted
 ## issue #75). Single source of truth for the upload rules the wizard
 ## enforces:
 ##   - validate(): extension, existence, and the 100 MB size cap.
+##   - duration_seconds(): best-effort WAV duration for the Task 8
+##     short/long-track gates (-1 when undeterminable).
+##   - destination_path() / unique_destination_path(): the duplicate
+##     overwrite/rename rules (Task 8 step 4).
 ##   - copy_to_user_songs(): every upload lands in user://songs/ so the
 ##     Beatmap's audio_path is always a res:// or user:// path (contracts
 ##     §8) and survives the session; the original extension is preserved.
@@ -24,6 +28,11 @@ const SUPPORTED_EXTENSIONS: Array[String] = ["wav", "ogg", "mp3"]
 ## Actionable error shown when OGG/MP3 analysis is attempted without ffmpeg.
 const FFMPEG_MISSING_MESSAGE: String = \
 		"Beat detection requires a WAV file. Please upload a WAV or install ffmpeg."
+## Duration sanity bounds (Task 8 step 2): a track shorter than MIN warns
+## the uploader (a chart needs a few beats to be playable); a track longer
+## than MAX asks for confirmation (likely a mis-encoded file).
+const MIN_DURATION_SECONDS: float = 5.0
+const MAX_DURATION_SECONDS: float = 1800.0
 
 ## Beatmap.slugify is the canonical slug rule (contracts: ids match
 ## ^[a-z0-9_]+$). Preloaded, not referenced by class_name, per convention.
@@ -55,18 +64,76 @@ static func validate(path: String) -> String:
 	return ""
 
 
-## Copy the upload into user://songs/<slug>.<ext>, preserving the original
-## extension. The slug is sanitized with Beatmap.slugify(); an empty result
-## falls back to "untitled". The copy is written to a .tmp sibling and
-## renamed into place, so a failure never leaves a partial file at the
-## final path. Returns {"ok": bool, "path": String, "error": String}.
-static func copy_to_user_songs(path: String, slug: String) -> Dictionary:
-	var result: Dictionary = {"ok": false, "path": "", "error": ""}
+## Best-effort duration of an audio file in seconds, or -1 when it cannot
+## be determined. Only WAV headers are readable without a decode pass, so
+## OGG/MP3 always return -1 here (the converted WAV is checked by the
+## detector instead). Corrupt files are rejected by the RIFF/WAVE magic
+## check before the loader ever sees them, so a bad fixture never emits
+## engine errors from this function.
+static func duration_seconds(path: String) -> float:
+	if path.get_extension().to_lower() != "wav":
+		return -1.0
+	var probe: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if probe == null:
+		return -1.0
+	var magic: PackedByteArray = probe.get_buffer(12)
+	probe.close()
+	# slice(begin, end) — end is exclusive, not a length.
+	if magic.size() < 12 \
+			or magic.slice(0, 4).get_string_from_ascii() != "RIFF" \
+			or magic.slice(8, 12).get_string_from_ascii() != "WAVE":
+		return -1.0
+	var stream: AudioStreamWAV = AudioStreamWAV.load_from_file(path)
+	if stream == null or stream.mix_rate <= 0:
+		return -1.0
+	var channels: int = 2 if stream.stereo else 1
+	var frame_count: int = stream.data.size() / (2 * channels)
+	return float(frame_count) / float(stream.mix_rate)
+
+
+## Canonical destination of an upload inside user://songs/: <slug>.<ext>,
+## with the slug sanitized by Beatmap.slugify() (empty -> "untitled").
+static func destination_path(path: String, slug: String) -> String:
 	var clean_slug: String = BeatmapScript.slugify(slug)
 	if clean_slug.is_empty():
 		clean_slug = "untitled"
 	var ext: String = path.get_extension().to_lower()
-	var dest: String = "%s/%s.%s" % [SONGS_DIR, clean_slug, ext]
+	return "%s/%s.%s" % [SONGS_DIR, clean_slug, ext]
+
+
+## Destination for a duplicate upload that must NOT overwrite (Task 8
+## step 4): the canonical path when free, otherwise the first free
+## <slug>_<n>.<ext> sibling (n = 2, 3, ...). Returns "" when 998 siblings
+## are already taken — the caller must surface an error, never silently
+## overwrite.
+static func unique_destination_path(path: String, slug: String) -> String:
+	var dest: String = destination_path(path, slug)
+	if not FileAccess.file_exists(dest):
+		return dest
+	var dir: String = dest.get_base_dir()
+	var base: String = dest.get_file().get_basename()
+	var ext: String = dest.get_extension()
+	for n: int in range(2, 1000):
+		var candidate: String = "%s/%s_%d.%s" % [dir, base, n, ext]
+		if not FileAccess.file_exists(candidate):
+			return candidate
+	return ""
+
+
+## Copy the upload into user://songs/<slug>.<ext>, preserving the original
+## extension. The slug is sanitized with Beatmap.slugify(); an empty result
+## falls back to "untitled". With unique=true the copy lands on the first
+## free <slug>_<n>.<ext> sibling instead (Task 8 step 4: a duplicate never
+## overwrites without an explicit Replace choice). The copy is written to a
+## .tmp sibling and renamed into place, so a failure never leaves a partial
+## file at the final path. Returns {"ok": bool, "path": String, "error": String}.
+static func copy_to_user_songs(path: String, slug: String, unique: bool = false) -> Dictionary:
+	var result: Dictionary = {"ok": false, "path": "", "error": ""}
+	var dest: String = unique_destination_path(path, slug) if unique \
+			else destination_path(path, slug)
+	if dest.is_empty():
+		result["error"] = "Could not find a free file name in the songs folder."
+		return result
 	# Already in place (e.g. a fixture picked from user://songs/ under its
 	# final name): nothing to copy.
 	if ProjectSettings.globalize_path(path) == ProjectSettings.globalize_path(dest):
@@ -89,13 +156,28 @@ static func copy_to_user_songs(path: String, slug: String) -> Dictionary:
 		result["error"] = "Could not write into user://songs/ (error %d)." \
 				% FileAccess.get_open_error()
 		return result
-	# Chunked copy: uploads can be up to MAX_BYTES (100 MB).
+	# Chunked copy: uploads can be up to MAX_BYTES (100 MB). Every write
+	# is checked (Task 8 step 5): a disk-full or permission error surfaces
+	# as a friendly error, and the .tmp sibling is removed so no partial
+	# file lingers.
 	var buffer: PackedByteArray = src.get_buffer(1024 * 1024)
+	# store_buffer() returns bool, not Error — the failure code comes from
+	# get_error(), captured before the handles close.
+	var write_err: Error = OK
 	while not buffer.is_empty():
-		dst.store_buffer(buffer)
+		if not dst.store_buffer(buffer):
+			write_err = dst.get_error()
+			if write_err == OK:
+				write_err = ERR_FILE_CANT_WRITE
+			break
 		buffer = src.get_buffer(1024 * 1024)
 	src.close()
 	dst.close()
+	if write_err != OK:
+		DirAccess.remove_absolute(tmp)
+		result["error"] = "Could not write the copied file (error %d); the disk may be full." \
+				% write_err
+		return result
 	if FileAccess.file_exists(dest):
 		DirAccess.remove_absolute(dest)
 	var rename_err: Error = DirAccess.rename_absolute(tmp, dest)

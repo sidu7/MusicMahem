@@ -1,7 +1,9 @@
 extends Control
 ## Upload wizard — three-step upload UI (Phase 3 Task 3, Issue #72) with the
-## full Task 6 orchestration and Task 7 file handling (issue tracked under
-## #75).
+## full Task 6 orchestration, Task 7 file handling (#75), and Task 8 error
+## handling (#76): duration sanity gates, the duplicate overwrite/rename
+## prompt, a fewer-than-4-beats floor, and every failure funnels through
+## _show_error with push_error logging.
 ##
 ## Steps: 1) pick a WAV/OGG/MP3 file, 2) choose a difficulty, 3) processing.
 ## Task 6 wires the pipeline; Task 7 adds AudioFileService: the pick is
@@ -90,6 +92,14 @@ var _detector: BeatDetectorScript = null
 ## True while a detection->save pipeline is in flight (also guards
 ## GameSession.pending_beatmap being set exactly once).
 var _uploading: bool = false
+## Pick awaiting a gate decision (short/long duration or duplicate prompt);
+## "" when no gate is open. Never committed without an explicit choice.
+var _pending_pick_path: String = ""
+## Runtime-built Task 8 gate dialogs, created once in _ready and reused
+## (task-03 pitfall: never create dialogs per click).
+var _short_audio_dialog: AcceptDialog = null
+var _long_track_dialog: ConfirmationDialog = null
+var _duplicate_dialog: AcceptDialog = null
 
 
 func _ready() -> void:
@@ -103,6 +113,7 @@ func _ready() -> void:
 	error_dialog.confirmed.connect(_on_error_confirmed)
 	back_button.pressed.connect(_on_back_pressed)
 	continue_button.pressed.connect(_on_continue_pressed)
+	_build_runtime_dialogs()
 	_show_step(Step.FILE)
 
 
@@ -136,10 +147,105 @@ func _refresh_nav() -> void:
 			continue_button.disabled = true
 
 
-## Show an error in the AcceptDialog; confirming returns to the file step.
+## Task 8 step 1: every failure funnels through _show_error. The 1-arg
+## show_error() wrapper keeps the established call sites (and the scene
+## suite's exact-text assertions) working.
 func show_error(message: String) -> void:
+	_show_error("Upload Error", message)
+
+
+## Fill and show the error dialog; confirming returns to the file step.
+func _show_error(title: String, message: String) -> void:
+	error_dialog.title = title
 	error_dialog.dialog_text = message
 	error_dialog.popup_centered()
+
+
+## Build the Task 8 gate dialogs once (short-track warning, long-track
+## confirmation, duplicate overwrite/rename prompt). They are wizard
+## children with stable names so tests can find and drive them, and they
+## are reused — never created per click.
+func _build_runtime_dialogs() -> void:
+	_short_audio_dialog = AcceptDialog.new()
+	_short_audio_dialog.name = "ShortAudioDialog"
+	_short_audio_dialog.title = "Short Track"
+	_short_audio_dialog.ok_button_text = "Continue"
+	_short_audio_dialog.dialog_hide_on_ok = true
+	_short_audio_dialog.confirmed.connect(_on_short_audio_continue)
+	_short_audio_dialog.close_requested.connect(_on_gate_dismissed)
+	add_child(_short_audio_dialog)
+
+	_long_track_dialog = ConfirmationDialog.new()
+	_long_track_dialog.name = "LongTrackDialog"
+	_long_track_dialog.title = "Long Track"
+	_long_track_dialog.ok_button_text = "Continue Anyway"
+	_long_track_dialog.dialog_hide_on_ok = true
+	_long_track_dialog.confirmed.connect(_on_long_track_continue)
+	_long_track_dialog.canceled.connect(_on_long_track_cancel)
+	_long_track_dialog.close_requested.connect(_on_long_track_cancel)
+	add_child(_long_track_dialog)
+
+	_duplicate_dialog = AcceptDialog.new()
+	_duplicate_dialog.name = "DuplicateDialog"
+	_duplicate_dialog.title = "Track Already Exists"
+	_duplicate_dialog.dialog_hide_on_ok = true
+	# Three explicit choices; the built-in OK button is hidden so the
+	# dialog can never confirm without a deliberate action.
+	_duplicate_dialog.add_button("Replace")
+	_duplicate_dialog.add_button("Keep Both")
+	_duplicate_dialog.add_button("Cancel")
+	_duplicate_dialog.custom_action.connect(_on_duplicate_action)
+	_duplicate_dialog.close_requested.connect(_on_gate_dismissed)
+	add_child(_duplicate_dialog)
+	var ok_button: Button = _duplicate_dialog.get_ok_button()
+	if ok_button != null:
+		ok_button.visible = false
+
+
+## Short-track warning: "Continue" commits the pick — the warning is
+## non-blocking; the user explicitly acknowledged it.
+func _on_short_audio_continue() -> void:
+	var path: String = _pending_pick_path
+	_pending_pick_path = ""
+	if not path.is_empty():
+		_commit_pick(path)
+
+
+## Long-track confirmation: "Continue Anyway" commits; "Cancel" (or the
+## window close) aborts silently — the previous selection stays intact and
+## no error is reported (a cancellation is not a failure).
+func _on_long_track_continue() -> void:
+	var path: String = _pending_pick_path
+	_pending_pick_path = ""
+	if not path.is_empty():
+		_commit_pick(path)
+
+
+func _on_long_track_cancel() -> void:
+	_pending_pick_path = ""
+
+
+## Duplicate prompt: 0 = Replace (overwrite the existing song), 1 = Keep
+## Both (save under <slug>_2.wav), 2 = Cancel (keep the old file, abort).
+func _on_duplicate_action(action: int) -> void:
+	var path: String = _pending_pick_path
+	_pending_pick_path = ""
+	if is_instance_valid(_duplicate_dialog):
+		_duplicate_dialog.hide()
+	match action:
+		0:
+			if not path.is_empty():
+				_commit_pick(path)
+		1:
+			if not path.is_empty():
+				_commit_pick(path, true)
+		_:
+			pass
+
+
+## Any gate dialog closed without a choice (window X) aborts the pick.
+func _on_gate_dismissed() -> void:
+	_pending_pick_path = ""
 
 
 ## Set the processing progress bar (0-100).
@@ -158,21 +264,53 @@ func _on_pick_pressed() -> void:
 
 
 ## Validate the picked file through AudioFileService (extension, existence,
-## 100 MB cap), copy it into user://songs/, and store the copied path — the
+## 100 MB cap), run the Task 8 sanity gates (duration, duplicate name), and
+## only then copy it into user://songs/ and store the copied path — the
 ## Beatmap's audio_path must be a res:// or user:// path (contracts §8), so
-## the copy is mandatory, not optional. Task 7 step 2. Invalid picks never
-## replace the previous selection.
+## the copy is mandatory, not optional. Invalid picks never replace the
+## previous selection; a gated pick waits for an explicit dialog choice and
+## is never copied until then (Task 8 steps 2 and 4).
 func _on_file_picked(path: String) -> void:
 	var problem: String = AudioFileServiceScript.validate(path)
 	if not problem.is_empty():
-		_fail(problem)
+		_fail(problem, path)
 		return
+	# Task 8 step 2: duration sanity gates on the original file. Only WAV
+	# headers are readable here; OGG/MP3 return -1 and skip both gates (the
+	# detector checks the converted WAV instead).
+	var duration: float = AudioFileServiceScript.duration_seconds(path)
+	if duration >= 0.0 and duration < AudioFileServiceScript.MIN_DURATION_SECONDS:
+		push_warning("[UploadWizard] %s is short: %.1f s (< %.0f s minimum)" \
+				% [path, duration, AudioFileServiceScript.MIN_DURATION_SECONDS])
+		_open_short_audio_gate(path, duration)
+		return
+	if duration >= 0.0 and duration > AudioFileServiceScript.MAX_DURATION_SECONDS:
+		push_warning("[UploadWizard] %s is long: %.1f s (> %.0f s maximum)" \
+				% [path, duration, AudioFileServiceScript.MAX_DURATION_SECONDS])
+		_open_long_track_gate(path, duration)
+		return
+	# Task 8 step 4: a duplicate destination name is never overwritten
+	# silently — ask. Self-copies (picking a file already in user://songs/
+	# under its final name) are not duplicates and skip the prompt.
+	var dest: String = AudioFileServiceScript.destination_path(path,
+			BeatmapScript.slugify(path.get_file().get_basename()))
+	if not dest.is_empty() and FileAccess.file_exists(dest) \
+			and ProjectSettings.globalize_path(dest) != ProjectSettings.globalize_path(path):
+		_open_duplicate_gate(path, dest)
+		return
+	_commit_pick(path)
+
+
+## Copy the pick into user://songs/ and make it the selection (Task 7 step
+## 2). unique=true (duplicate -> Keep Both) writes to the first free
+## <slug>_<n>.<ext> sibling instead of overwriting the existing song.
+func _commit_pick(path: String, unique: bool = false) -> void:
 	var slug: String = BeatmapScript.slugify(path.get_file().get_basename())
 	if slug.is_empty():
 		slug = "untitled"
-	var copy: Dictionary = AudioFileServiceScript.copy_to_user_songs(path, slug)
+	var copy: Dictionary = AudioFileServiceScript.copy_to_user_songs(path, slug, unique)
 	if not copy["ok"]:
-		_fail(str(copy["error"]))
+		_fail(str(copy["error"]), path)
 		return
 	_selected_path = str(copy["path"])
 	file_label.text = _selected_path.get_file()
@@ -181,18 +319,50 @@ func _on_file_picked(path: String) -> void:
 	file_selected.emit(_selected_path)
 
 
+## Open the short-track warning (Task 8 step 2): non-blocking — "Continue"
+## commits the pick; closing the dialog aborts it (the previous selection,
+## if any, stays intact).
+func _open_short_audio_gate(path: String, duration: float) -> void:
+	_pending_pick_path = path
+	_short_audio_dialog.dialog_text = \
+			"This track is only %.1f seconds long. Songs shorter than 5 seconds are hard to chart — continue anyway, or pick a different song." % duration
+	_short_audio_dialog.popup_centered()
+
+
+## Open the long-track confirmation (Task 8 step 2): "Continue Anyway"
+## commits; "Cancel" (or closing the dialog) aborts with no copy at all.
+func _open_long_track_gate(path: String, duration: float) -> void:
+	_pending_pick_path = path
+	_long_track_dialog.dialog_text = \
+			"This track is %.1f minutes long. Tracks over 30 minutes are unusual — continue anyway?" % (duration / 60.0)
+	_long_track_dialog.popup_centered()
+
+
+## Open the duplicate prompt (Task 8 step 4): Replace overwrites the
+## existing song, Keep Both saves this upload beside it, Cancel aborts.
+func _open_duplicate_gate(path: String, dest: String) -> void:
+	_pending_pick_path = path
+	var alt: String = AudioFileServiceScript.unique_destination_path(path,
+			BeatmapScript.slugify(path.get_file().get_basename()))
+	var detail: String = "Replace overwrites the existing song."
+	if not alt.is_empty():
+		detail += " Keep Both saves this upload as \"%s\" instead." % alt.get_file()
+	_duplicate_dialog.dialog_text = \
+			"A track named \"%s\" already exists in your songs folder.\n\n%s" \
+			% [dest.get_file(), detail]
+	_duplicate_dialog.popup_centered()
+
+
 ## Secondary line under the filename: duration when the WAV header is
 ## readable, "" otherwise (duration display is best-effort, never fatal).
+## Delegates to AudioFileService.duration_seconds() so the RIFF/WAVE magic
+## check guards the loader — corrupt files never emit engine errors here.
 func _describe_file(path: String) -> String:
-	if path.get_extension().to_lower() != "wav":
+	var seconds: float = AudioFileServiceScript.duration_seconds(path)
+	if seconds <= 0.0:
 		return ""
-	var stream: AudioStreamWAV = AudioStreamWAV.load_from_file(path)
-	if stream == null or stream.mix_rate <= 0:
-		return ""
-	var channels: int = 2 if stream.stereo else 1
-	var frame_count: int = stream.data.size() / (2 * channels)
-	var seconds: int = int(float(frame_count) / float(stream.mix_rate))
-	return "Duration: %d:%02d" % [int(seconds / 60), seconds % 60]
+	var whole: int = int(seconds)
+	return "Duration: %d:%02d" % [whole / 60, whole % 60]
 
 
 func _on_difficulty_toggled(pressed: bool, difficulty: String) -> void:
@@ -258,6 +428,12 @@ func _on_detection_progress(percent: float) -> void:
 func _on_detection_finished(beats: Array, bpm: float) -> void:
 	if not _uploading:
 		return
+	# Task 8 step 3: a chart needs at least 4 beats to be playable at all;
+	# anything fewer is reported as "no clear beats" with the full guidance.
+	if beats.size() < 4:
+		_cleanup_detector()
+		_fail("No clear beats detected. Try a different song or use the editor.", _selected_path)
+		return
 	set_progress(80.0)
 	set_status("Generating chart...")
 	var difficulty: String = DIFFICULTY_NAMES.get(_selected_difficulty, "Normal")
@@ -310,13 +486,17 @@ func _on_detection_finished(beats: Array, bpm: float) -> void:
 		print("[UploadWizard] Chart saved to %s (editor scene pending — Phase 4)." % save_path)
 
 
-## Task 6 step 8 / Task 8 baseline: any failure surfaces a friendly dialog,
-## returns to the file step on confirm, and re-enables the nav buttons.
+## Task 6 step 8 / Task 8: any failure surfaces a friendly dialog, returns
+## to the file step on confirm, and re-enables the nav buttons. The
+## detector's terse "No clear beats detected" becomes the full Task 8
+## step 3 message (the same text the <4-beat floor shows).
 func _on_detection_failed(message: String) -> void:
 	if not _uploading:
 		return
 	_cleanup_detector()
-	_fail(message)
+	if message == "No clear beats detected":
+		message = "No clear beats detected. Try a different song or use the editor."
+	_fail(message, _selected_path)
 
 
 ## Task 6 acceptance: cancel during detection returns to the difficulty step
@@ -334,10 +514,19 @@ func _on_cancel_pressed() -> void:
 	_show_step(Step.DIFFICULTY)
 
 
-## Shared failure path: stop the pipeline, report, and show the dialog.
-func _fail(message: String) -> void:
+## Shared failure path: log the error with its file path (Task 8 step 7),
+## stop the pipeline, and reset the progress bar so a failure never leaves
+## it at 100% (pitfall). Reporting: upload_failed + the error dialog;
+## confirming returns to the file step with nav re-enabled (Task 8 step 8).
+## log_path is "" when the failure is not tied to a specific file.
+func _fail(message: String, log_path: String = "") -> void:
+	if log_path.is_empty():
+		push_error("[UploadWizard] %s" % message)
+	else:
+		push_error("[UploadWizard] %s (file: %s)" % [message, log_path])
 	_uploading = false
 	_cleanup_detector()
+	set_progress(0.0)
 	upload_failed.emit(message)
 	show_error(message)
 
