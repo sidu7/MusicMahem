@@ -51,6 +51,10 @@ var playhead_ms: float = 0.0
 var is_editing: bool = false
 ## True only while the playhead is actually advancing (not paused/stopped).
 var is_playing: bool = false
+## Task 3: snap toggle placeholder. Task 6 (Snap to Beat) owns the real
+## beat-magnet logic and its UI; _snap_time() stays the identity until
+## then, so routing add_note through it now changes nothing.
+var snap_enabled: bool = true
 
 @onready var audio_player: AudioStreamPlayer = $AudioPlayer
 @onready var timeline: Control = $TimelinePanel/TimelineControl
@@ -61,6 +65,8 @@ var is_playing: bool = false
 @onready var seek_slider: HSlider = $TransportBar/SeekSlider
 @onready var save_button: Button = $BottomBar/SaveButton
 @onready var cancel_button: Button = $BottomBar/CancelButton
+@onready var add_left_button: Button = $TransportBar/AddLeftButton
+@onready var add_right_button: Button = $TransportBar/AddRightButton
 @onready var error_dialog: AcceptDialog = $ErrorDialog
 
 ## Undo snapshots: {"notes": Array[Dictionary]} — deep copies of the note
@@ -81,6 +87,8 @@ func _ready() -> void:
 	seek_slider.value_changed.connect(_on_seek_value_changed)
 	save_button.pressed.connect(save)
 	cancel_button.pressed.connect(_on_cancel_pressed)
+	add_left_button.pressed.connect(_on_add_left_pressed)
+	add_right_button.pressed.connect(_on_add_right_pressed)
 	audio_player.finished.connect(_on_audio_finished)
 	# Task 2 wiring: the timeline asks the editor to seek, and the editor
 	# pushes its playhead into the timeline (guarded, existing style).
@@ -311,6 +319,33 @@ func _on_playhead_for_timeline(time_ms: float) -> void:
 		timeline.set_playhead(time_ms)
 
 
+## Task 3: the Add Left / Add Right buttons insert a note at the playhead.
+func _on_add_left_pressed() -> void:
+	add_note("left", playhead_ms)
+
+
+func _on_add_right_pressed() -> void:
+	add_note("right", playhead_ms)
+
+
+## Task 3: A / L add notes at the playhead. Auto-repeat is ignored, and keys
+## typed into a text field (future title/metadata inputs) never reach the
+## editor while it has focus.
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if key.echo or not key.pressed:
+			return
+		var focus: Control = get_viewport().gui_get_focus_owner()
+		if focus is LineEdit or focus is TextEdit:
+			return
+		match key.keycode:
+			KEY_A:
+				add_note("left", playhead_ms)
+			KEY_L:
+				add_note("right", playhead_ms)
+
+
 func _update_slider() -> void:
 	_syncing_slider = true
 	seek_slider.value = clampf(playhead_ms, 0.0, seek_slider.max_value)
@@ -332,13 +367,49 @@ func add_note(side: String, time_ms: float) -> bool:
 	if not is_finite(time_ms) or time_ms < 0.0:
 		return false
 	var note_time: int = int(round(time_ms))
+	if snap_enabled:
+		note_time = _snap_time(note_time)
+	# Task 3: never insert after the song's duration. Negative times are
+	# rejected above (Task 1 contract), so the lower clamp is a safety net.
+	note_time = clampi(note_time, 0, beatmap.duration_ms())
 	if _has_note(note_time, side):
+		_status("A %s note already exists at %d ms" % [side, note_time])
 		return false
 	push_undo()
 	beatmap.notes.append({"time": note_time, "side": side})
 	beatmap.sort_notes()
 	_refresh_after_mutation()
+	_scroll_note_into_view(note_time)
 	return true
+
+
+## Task 3 placeholder: Task 6 (Snap to Beat) replaces this body with the
+## real beat-magnet logic (SNAP_THRESHOLD_MS). The identity keeps add_note
+## routed through the snap hook without changing behavior yet.
+func _snap_time(time_ms: int) -> int:
+	return time_ms
+
+
+## Transient status line for rejected mutations. The info label doubles as
+## the status display; the next successful _refresh_info() overwrites it.
+func _status(message: String) -> void:
+	if info_label != null:
+		info_label.text = message
+
+
+## Task 3 step 5: keep the playhead where it is — only scroll the timeline
+## when the new note falls outside the viewport (center it when it does).
+## Guarded like every other timeline interaction (Task 2 defensive style).
+func _scroll_note_into_view(note_time: int) -> void:
+	if timeline == null \
+			or not timeline.has_method("time_to_x") \
+			or not timeline.has_method("set_scroll_ms") \
+			or not timeline.has_method("visible_duration_ms"):
+		return
+	var note_x: float = float(timeline.time_to_x(float(note_time)))
+	if note_x >= 0.0 and note_x <= timeline.size.x:
+		return
+	timeline.set_scroll_ms(float(note_time) - float(timeline.visible_duration_ms()) / 2.0)
 
 
 ## Remove the note at index. False for a missing beatmap or out-of-range
@@ -510,6 +581,11 @@ func _exit_tree() -> void:
 		save_button.pressed.disconnect(save)
 	if cancel_button != null and cancel_button.pressed.is_connected(_on_cancel_pressed):
 		cancel_button.pressed.disconnect(_on_cancel_pressed)
+	# Task 3 wiring teardown (guarded, same pattern as above).
+	if add_left_button != null and add_left_button.pressed.is_connected(_on_add_left_pressed):
+		add_left_button.pressed.disconnect(_on_add_left_pressed)
+	if add_right_button != null and add_right_button.pressed.is_connected(_on_add_right_pressed):
+		add_right_button.pressed.disconnect(_on_add_right_pressed)
 	# Task 2 wiring teardown (guarded, same pattern as above).
 	if timeline != null and timeline.has_signal("seek_requested") \
 			and timeline.seek_requested.is_connected(_on_timeline_seek_requested):
