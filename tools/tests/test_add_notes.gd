@@ -9,7 +9,8 @@ extends Node
 ##   (d) undo removes the inserted note.
 ##   (e) notes are never inserted before 0 ms (rejected — Task 1 contract)
 ##       or after duration_ms() (clamped to it).
-##   (f) the Task 3 snap placeholder is the identity while snap_enabled.
+##   (f) snap is on by default and _snap_time() is the identity for times
+##       outside the snap threshold (Task 6's magnet leaves them untouched).
 ##   (g) an insert outside the viewport scrolls the timeline to the note;
 ##       an on-screen insert leaves the scroll untouched.
 ##   (h) keys typed while a text field has focus never add notes.
@@ -76,7 +77,7 @@ func _ready() -> void:
 
 
 ## (a)(b)(c)(d)(e)(f)(h) short-chart editor: buttons, keys, sorting,
-## duplicates, undo, bounds, snap placeholder, focus guard.
+## duplicates, undo, bounds, snap hook, focus guard.
 func _case_buttons_and_keys() -> void:
 	print("[case a] add via buttons, keys, and the focus guard")
 	_editor = await _spawn_with(_make_short_beatmap())
@@ -168,14 +169,14 @@ func _case_buttons_and_keys() -> void:
 			"overflow clamps to duration_ms (%d), got note at %s"
 			% [dur, _last_note_time_str()])
 
-	# (f) the snap placeholder routes through but changes nothing.
+	# (f) the Task 6 snap hook routes through; off-beat times pass unchanged.
 	_check(bool(_editor.get("snap_enabled")),
-			"snap_enabled defaults on (Task 3 placeholder)")
+			"snap_enabled defaults on (Task 6)")
 	_check(int(_editor.call("_snap_time", 1234)) == 1234,
-			"Task 3 placeholder _snap_time is the identity")
+			"_snap_time is the identity for off-beat times (1234 ms)")
 	_editor.add_note("left", 1237.0)
 	_check(_has_note_at(1237, "left"),
-			"off-beat add stores the exact time (identity snap)")
+			"off-beat add stores the exact time (> 80 ms from every beat)")
 
 
 ## (g) long-chart editor: an insert outside the viewport scrolls the

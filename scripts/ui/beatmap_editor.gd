@@ -35,6 +35,11 @@ const BEATMAPS_DIR: String = "user://beatmaps"
 const BEAT_TAIL_MS: int = 5000
 ## Undo stack cap (README: bounded snapshot history).
 const MAX_UNDO: int = 50
+## Task 6 (Snap to Beat): the beat-magnet radius in milliseconds. A note
+## time within this distance of a beat snaps onto it; farther stays put.
+## The ONE owner of this constant — the timeline receives the resolved snap
+## target from the editor, so nothing else mirrors the value.
+const SNAP_THRESHOLD_MS: float = 80.0
 
 signal beatmap_changed()
 signal playhead_changed(time_ms: float)
@@ -51,9 +56,11 @@ var playhead_ms: float = 0.0
 var is_editing: bool = false
 ## True only while the playhead is actually advancing (not paused/stopped).
 var is_playing: bool = false
-## Task 3: snap toggle placeholder. Task 6 (Snap to Beat) owns the real
-## beat-magnet logic and its UI; _snap_time() stays the identity until
-## then, so routing add_note through it now changes nothing.
+## Task 6 (Snap to Beat): snap toggle — when true, add_note()/move_note()
+## route new note times through _snap_time(), which magnetizes them onto the
+## nearest beat within SNAP_THRESHOLD_MS. Mirrored into the timeline's
+## snap_enabled (drag guide) and persisted for the session in
+## GameSession.editor_snap_enabled.
 var snap_enabled: bool = true
 ## Task 4: index of the note the user selected by clicking the timeline;
 ## -1 = none. Never allowed to go stale: every chart mutation clears it at
@@ -81,6 +88,8 @@ var _drag_preview_ms: float = 0.0
 @onready var add_left_button: Button = $TransportBar/AddLeftButton
 @onready var add_right_button: Button = $TransportBar/AddRightButton
 @onready var delete_button: Button = $TransportBar/DeleteButton
+## Task 6: the snap toggle in the transport bar.
+@onready var snap_check: CheckBox = $TransportBar/SnapCheck
 @onready var error_dialog: AcceptDialog = $ErrorDialog
 
 ## Undo snapshots: {"notes": Array[Dictionary]} — deep copies of the note
@@ -104,6 +113,11 @@ func _ready() -> void:
 	add_left_button.pressed.connect(_on_add_left_pressed)
 	add_right_button.pressed.connect(_on_add_right_pressed)
 	delete_button.pressed.connect(_on_delete_pressed)
+	# Task 6 wiring: the Snap checkbox drives snap_enabled; the session field
+	# is the single source of truth across editor reloads.
+	snap_check.toggled.connect(_on_snap_toggled)
+	snap_check.button_pressed = GameSession.editor_snap_enabled
+	snap_enabled = GameSession.editor_snap_enabled
 	audio_player.finished.connect(_on_audio_finished)
 	# Task 2 wiring: the timeline asks the editor to seek, and the editor
 	# pushes its playhead into the timeline (guarded, existing style).
@@ -122,9 +136,13 @@ func _ready() -> void:
 	if timeline.has_signal("note_drag_ended"):
 		timeline.note_drag_ended.connect(_on_note_drag_ended)
 	# Task 5 step 5: mirror the snap flag into the timeline so its drag guide
-	# matches the editor (Task 6's snap toggle will keep both in sync).
+	# matches the editor (Task 6's snap toggle keeps both in sync).
 	if timeline.get("snap_enabled") != null:
 		timeline.set("snap_enabled", snap_enabled)
+	# Task 6: the snap threshold lives here and nowhere else — hand the
+	# resolved value to the timeline so its drag guide never mirrors it.
+	if timeline.get("snap_threshold_ms") != null:
+		timeline.set("snap_threshold_ms", SNAP_THRESHOLD_MS)
 	playhead_changed.connect(_on_playhead_for_timeline)
 
 	# Phase 3 exit criterion: the wizard hands the fresh chart over through
@@ -138,6 +156,9 @@ func _ready() -> void:
 	if incoming == null:
 		_show_error("No beatmap loaded. Upload a song first, then open the editor from the wizard.")
 		_set_editing_enabled(false)
+		# Task 6 step 7: the error state has an empty beat grid too, so the
+		# Snap checkbox's disabled + tooltip treatment applies here as well.
+		_refresh_snap_availability()
 		return
 	load_beatmap(incoming, _derive_beats(incoming))
 
@@ -169,6 +190,9 @@ func load_beatmap(p_beatmap: BeatmapScript, p_beats: Array) -> void:
 	seek_slider.max_value = maxf(float(beatmap.duration_ms()), 1.0)
 	_update_slider()
 	_set_editing_enabled(true)
+	# Task 6: a fresh chart re-derives the beat grid, so the Snap checkbox's
+	# availability (empty grid → disabled + tooltip) must be re-evaluated.
+	_refresh_snap_availability()
 	_refresh_timeline()
 	beatmap_changed.emit()
 
@@ -479,8 +503,10 @@ func add_note(side: String, time_ms: float) -> bool:
 	if not is_finite(time_ms) or time_ms < 0.0:
 		return false
 	var note_time: int = int(round(time_ms))
-	if snap_enabled:
-		note_time = _snap_time(note_time)
+	# Task 6: snap BEFORE storing (and before the duplicate check, so two raw
+	# times that snap onto the same beat are correctly treated as duplicates).
+	# _snap_time() is the identity when snap is off or the grid is empty.
+	note_time = _snap_time(note_time)
 	# Task 3: never insert after the song's duration. Negative times are
 	# rejected above (Task 1 contract), so the lower clamp is a safety net.
 	note_time = clampi(note_time, 0, beatmap.duration_ms())
@@ -495,11 +521,48 @@ func add_note(side: String, time_ms: float) -> bool:
 	return true
 
 
-## Task 3 placeholder: Task 6 (Snap to Beat) replaces this body with the
-## real beat-magnet logic (SNAP_THRESHOLD_MS). The identity keeps add_note
-## routed through the snap hook without changing behavior yet.
+## Task 6 (Snap to Beat): magnetize note times onto the nearest detected
+## beat. With snap disabled or an empty beat grid this is the identity;
+## otherwise the nearest beat within SNAP_THRESHOLD_MS wins (the task doc's
+## exact sketch — the ONLY snap function; no pixel math, no playhead snap).
 func _snap_time(time_ms: int) -> int:
+	if not snap_enabled or beats_ms.is_empty():
+		return time_ms
+	var best: int = time_ms
+	var best_delta: float = INF
+	for beat: int in beats_ms:
+		var d: float = absf(float(beat) - float(time_ms))
+		if d < best_delta:
+			best_delta = d
+			best = int(beat)
+	if best_delta <= SNAP_THRESHOLD_MS:
+		return best
 	return time_ms
+
+
+## Task 6: the Snap checkbox toggled — mirror the flag onto the timeline's
+## drag guide and persist it for the session. The button_pressed assignment
+## in _ready() fires this signal too; re-assigning the same values back is
+## a harmless no-op.
+func _on_snap_toggled(pressed: bool) -> void:
+	snap_enabled = pressed
+	GameSession.editor_snap_enabled = pressed
+	if timeline != null and timeline.get("snap_enabled") != null:
+		timeline.set("snap_enabled", snap_enabled)
+		timeline.queue_redraw()
+
+
+## Task 6 step 7: with no beat grid (no beatmap, or a chart that derived no
+## beats) snapping is a no-op — disable the checkbox with an explanatory
+## tooltip so the user knows why. Re-evaluated on every load_beatmap() and
+## whenever the grid changes; the user's toggle state is preserved either way.
+func _refresh_snap_availability() -> void:
+	if snap_check == null:
+		return
+	var has_beats: bool = not beats_ms.is_empty()
+	snap_check.disabled = not has_beats
+	snap_check.tooltip_text = "" if has_beats \
+			else "No beats detected — snapping is unavailable for this chart."
 
 
 ## Transient status line for rejected mutations. The info label doubles as
@@ -544,8 +607,9 @@ func delete_note(index: int) -> bool:
 ## missing beatmap, an out-of-range index, a non-finite or negative time, or
 ## a move onto another note's (time, side): the collision is reported through
 ## _status() like add_note's duplicate guard. A valid move is rounded, snapped
-## (_snap_time — identity until Task 6) and clamped to 0..duration_ms BEFORE
-## push_undo, so the undo entry holds the original time. The chart re-sorts
+## (_snap_time — Task 6's beat magnet; identity when snap is off or the grid
+## is empty) and clamped to 0..duration_ms BEFORE push_undo, so the undo entry
+## holds the original time. The chart re-sorts
 ## and refreshes through the choke point. When the call commits an in-flight
 ## drag (index == _drag_index), the selection is re-resolved by (time, side)
 ## afterwards because the sort may have shifted the index (Task 5 step 6);
@@ -558,8 +622,10 @@ func move_note(index: int, new_time_ms: float) -> bool:
 	if not is_finite(new_time_ms) or new_time_ms < 0.0:
 		return false
 	var note_time: int = int(round(new_time_ms))
-	if snap_enabled:
-		note_time = _snap_time(note_time)
+	# Task 6: snap BEFORE storing and before push_undo (the undo entry must
+	# hold the original time). _snap_time() is the identity when snap is off
+	# or the grid is empty.
+	note_time = _snap_time(note_time)
 	# Task 3/5: never move past the song's duration; negative times are
 	# rejected above, so the lower clamp is a safety net (add_note pattern).
 	note_time = clampi(note_time, 0, beatmap.duration_ms())
@@ -739,6 +805,9 @@ func _exit_tree() -> void:
 	# Task 4 wiring teardown (guarded, same pattern as above).
 	if delete_button != null and delete_button.pressed.is_connected(_on_delete_pressed):
 		delete_button.pressed.disconnect(_on_delete_pressed)
+	# Task 6 wiring teardown (guarded, same pattern as above).
+	if snap_check != null and snap_check.toggled.is_connected(_on_snap_toggled):
+		snap_check.toggled.disconnect(_on_snap_toggled)
 	if timeline != null and timeline.has_signal("note_clicked") \
 			and timeline.note_clicked.is_connected(_on_note_clicked):
 		timeline.note_clicked.disconnect(_on_note_clicked)

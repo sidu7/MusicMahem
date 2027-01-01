@@ -19,10 +19,10 @@ extends Node
 ##       contract survives), and a press on empty space can never start a
 ##       drag.
 ##
-## Note: _snap_time() is the identity placeholder until Task 6, so "snap
-## applies on release" is not observable here — the snap hook (the
-## snap_enabled gate in move_note) is exercised, the magnet logic is
-## Task 6's.
+## Note: Task 6 replaced the identity placeholder with the real beat magnet.
+## This suite's expectations are unchanged because its drag targets land on
+## beats or outside the 80 ms threshold, so committed times stay identical;
+## the magnet logic itself is covered by test_snap_to_beat.gd.
 ##
 ## Run headless as the main scene (editor adoption needs the GameSession
 ## autoload, which does not resolve under -s):

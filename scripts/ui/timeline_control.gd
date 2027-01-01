@@ -83,8 +83,11 @@ const COLOR_RIGHT: Color = Color(0.20, 0.40, 0.90)
 ## Playhead line color (bright, distinct from beats/notes).
 const COLOR_PLAYHEAD: Color = Color(1.0, 0.85, 0.2)
 ## Task 5 step 5: vertical snap-guide color drawn while dragging with snap
-## enabled (Task 6 replaces the guide position with the real snap target;
-## today _snap_time is the identity, so the guide marks the release point).
+## enabled. Task 6: the guide now sits on the NEAREST BEAT while the preview
+## is within snap_threshold_ms of it (the editor owns the threshold and
+## pushes it via the snap_threshold_ms property — never mirrored here), and
+## hides entirely when the preview is outside the threshold or the grid is
+## empty.
 const COLOR_SNAP_GUIDE: Color = Color(0.4, 1.0, 0.9, 0.8)
 
 ## Chart notes this control draws (shallow copies of the editor's arrays).
@@ -97,6 +100,11 @@ var _duration_ms: float = 0.0
 ## Task 5 step 5: snap flag mirrored from the editor (the editor owns
 ## snap_enabled; this only drives the guide line drawn during a drag).
 var snap_enabled: bool = true
+## Task 6: snap threshold in ms, pushed by the editor (the ONE owner of the
+## constant is scripts/ui/beatmap_editor.gd::SNAP_THRESHOLD_MS — never
+## mirrored into a second literal). The guide shows while the drag preview
+## is within this distance of a beat and sits ON that beat.
+var snap_threshold_ms: float = 80.0
 
 ## Task 5 drag state. _drag_button_down tracks the left press; _drag_note_index
 ## is the note under it (-1 for empty space or no press); _dragging turns true
@@ -260,6 +268,26 @@ func _hit_test_note(p: Vector2) -> int:
 	return -1
 
 
+## Task 6 helper (pure, testable): the millisecond time of the nearest beat
+## to preview_ms when the preview is within snap_threshold_ms of it, else -1
+## (meaning "no guide"). Millisecond comparison only — never pixel math.
+## The caller (_draw) maps the returned time through time_to_x(); nothing
+## here touches the drag state, so tests can probe it directly.
+func snap_guide_time_ms(preview_ms: float) -> int:
+	if _beats_ms.is_empty():
+		return -1
+	var best: int = -1
+	var best_delta: float = INF
+	for beat: Variant in _beats_ms:
+		var d: float = absf(float(beat) - preview_ms)
+		if d < best_delta:
+			best_delta = d
+			best = int(beat)
+	if best_delta > snap_threshold_ms:
+		return -1
+	return best
+
+
 func _draw() -> void:
 	# Background.
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.10, 0.11, 0.13))
@@ -306,9 +334,15 @@ func _draw() -> void:
 				2.0 * NOTE_HALF_W, 2.0 * NOTE_HALF_H)
 		draw_rect(preview_rect, preview_fill)
 		draw_rect(preview_rect, Color.WHITE, false, 2.0)
+		# Task 6: while dragging with snap on, draw the guide on the NEAREST
+		# BEAT whenever the preview is within snap_threshold_ms of it; hide
+		# the guide entirely otherwise (and when the grid is empty).
 		if snap_enabled:
-			draw_line(Vector2(preview_x, 0.0), Vector2(preview_x, size.y),
-					COLOR_SNAP_GUIDE, 1.0)
+			var guide_ms: int = snap_guide_time_ms(_drag_preview_ms)
+			if guide_ms >= 0:
+				var guide_x: float = time_to_x(float(guide_ms))
+				draw_line(Vector2(guide_x, 0.0), Vector2(guide_x, size.y),
+						COLOR_SNAP_GUIDE, 1.0)
 	# Playhead (bright, full height).
 	var px: float = time_to_x(playhead_ms)
 	draw_line(Vector2(px, 0.0), Vector2(px, size.y), COLOR_PLAYHEAD, 2.0)

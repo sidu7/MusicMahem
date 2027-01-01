@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools/tests/test_snap_to_beat.gd" id="1_rjm4j"]
+
+[node name="TestSnapToBeat" type="Node" unique_id=878199021]
+script = ExtResource("1_rjm4j")

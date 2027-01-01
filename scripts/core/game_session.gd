@@ -18,3 +18,9 @@ var selected_beatmap: BeatmapScript = null
 
 ## Results of the most recent play session, for rank/score screens.
 var last_results: Dictionary = {}
+
+## Task 6 (Snap to Beat): the editor's snap toggle for this session. The
+## beatmap editor reads it on ready and writes it on every toggle, so the
+## preference survives scene reloads within a single play session. Never
+## persisted to disk (session scope only, per this autoload's contract).
+var editor_snap_enabled: bool = true

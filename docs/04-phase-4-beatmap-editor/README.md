@@ -1,6 +1,6 @@
 # Phase 4 — Beatmap Editor
 
-> **Status:** 🟡 In progress. Phase 3 complete. Task 1 (Editor core, #77) ✅ DONE — Task 2 (Timeline control, #78) ✅ DONE — Task 3 (Add notes, #79) ✅ DONE — Task 4 (Delete notes, #80) ✅ DONE — Task 5 (Move notes, #81) ✅ DONE — Tasks 6–9 remain.
+> **Status:** 🟡 In progress. Phase 3 complete. Task 1 (Editor core, #77) ✅ DONE — Task 2 (Timeline control, #78) ✅ DONE — Task 3 (Add notes, #79) ✅ DONE — Task 4 (Delete notes, #80) ✅ DONE — Task 5 (Move notes, #81) ✅ DONE — Task 6 (Snap to beat, #82) ✅ DONE — Tasks 7–9 remain.
 
 Read `docs/00-project-contracts.md` first.
 

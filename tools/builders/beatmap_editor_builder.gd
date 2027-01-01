@@ -156,6 +156,18 @@ func _build_editor_scene() -> void:
 	transport_bar.add_child(delete_button)
 	delete_button.owner = root
 
+	# Task 6: Snap checkbox — checked by default; the editor reads/writes
+	# GameSession.editor_snap_enabled and mirrors the flag onto the
+	# timeline's drag guide. Disabled with a tooltip when no beats exist.
+	var snap_check := CheckBox.new()
+	snap_check.name = "SnapCheck"
+	snap_check.text = "Snap"
+	snap_check.button_pressed = true
+	snap_check.tooltip_text = "Snap notes to the nearest beat within 80 ms."
+	snap_check.custom_minimum_size = Vector2(72.0, TRANSPORT_HEIGHT)
+	transport_bar.add_child(snap_check)
+	snap_check.owner = root
+
 	# SeekSlider — max_value is set at runtime from duration_ms(); the
 	# controller guards programmatic updates with _syncing_slider.
 	var seek_slider := HSlider.new()
