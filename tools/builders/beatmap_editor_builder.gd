@@ -131,6 +131,21 @@ func _build_editor_scene() -> void:
 	transport_bar.add_child(stop_button)
 	stop_button.owner = root
 
+	# Task 3: Add Left / Add Right — insert a note at the playhead.
+	var add_left_button := Button.new()
+	add_left_button.name = "AddLeftButton"
+	add_left_button.text = "Add Left"
+	add_left_button.custom_minimum_size = Vector2(88.0, TRANSPORT_HEIGHT)
+	transport_bar.add_child(add_left_button)
+	add_left_button.owner = root
+
+	var add_right_button := Button.new()
+	add_right_button.name = "AddRightButton"
+	add_right_button.text = "Add Right"
+	add_right_button.custom_minimum_size = Vector2(88.0, TRANSPORT_HEIGHT)
+	transport_bar.add_child(add_right_button)
+	add_right_button.owner = root
+
 	# SeekSlider — max_value is set at runtime from duration_ms(); the
 	# controller guards programmatic updates with _syncing_slider.
 	var seek_slider := HSlider.new()

@@ -1,7 +1,7 @@
 # Task 3 — Add Notes
 
 > **Phase:** Phase 4 — Beatmap Editor  
-> **Status:** ⬜ TODO  
+> **Status:** ✅ DONE  
 > **Issue:** #79  
 > **Branch:** `feature/p4-task3-add-notes`  
 > **Depends on:** Tasks 1–2  
@@ -60,11 +60,11 @@ func add_note(side: String, time_ms: float) -> bool:
 
 ## Acceptance Criteria
 
-- [ ] Pressing A/L or the buttons inserts a note at the playhead.
-- [ ] The note appears on the correct lane and stays sorted.
-- [ ] A duplicate `(time, side)` is rejected with a visible message.
-- [ ] Undo removes the inserted note.
-- [ ] Notes are never inserted before 0 ms or after the song duration.
+- [x] Pressing A/L or the buttons inserts a note at the playhead.
+- [x] The note appears on the correct lane and stays sorted.
+- [x] A duplicate `(time, side)` is rejected with a visible message.
+- [x] Undo removes the inserted note.
+- [x] Notes are never inserted before 0 ms or after the song duration.
 
 ## Verification
 
@@ -72,6 +72,17 @@ func add_note(side: String, time_ms: float) -> bool:
 godot --headless --path . --check-only -s res://scripts/ui/beatmap_editor.gd
 godot --headless --path . --quit-after 180
 ~~~
+
+Verified 2027-01-01: `tools/tests/test_add_notes.tscn` 33/33 (buttons + A/L at the playhead, playhead stays put, focus guard, echoed-key ignore, sorted insert, duplicate rejected + visible status, cross-side allowed, undo, negative/NaN rejected, overflow clamped to duration, snap placeholder identity, off-screen scroll-into-view); Task 1 regression 72/72; Task 2 regression 30/30; `--quit-after 180` free of SCRIPT/Parse errors (only the pre-existing "1 resources still in use at exit" notice, present on clean main).
+
+Note: `--check-only -s res://scripts/ui/beatmap_editor.gd` reports the pre-existing "Identifier not found: GameSession" — autoload identifiers do not resolve in `-s` mode (the file references GameSession since Task 1). Compilation is proven by the main-scene suite runs above, where the editor script loads and executes.
+
+Deviations from the API sketch (all behavior-preserving):
+
+- `_note_exists` is Task 1's existing `_has_note(time_ms, side, except_index)` — same contract, private, kept under its established name.
+- `timeline.set_data(...)` + `beatmap_changed.emit()` route through `_refresh_after_mutation()` (does both, plus the info-label refresh — the shared mutation pattern delete/move already use).
+- Negative times stay rejected (Task 1's merged tests assert this) rather than clamped to 0; the duration clamp covers the "never after the song" half. Both satisfy "never inserted before 0 ms or after the duration".
+- Timeline click-to-add preview (optional) not implemented — left for Task 5 (move notes), which owns note drag/click behavior.
 
 ## Pitfalls
 
