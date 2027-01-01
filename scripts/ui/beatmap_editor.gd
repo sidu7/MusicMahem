@@ -18,9 +18,12 @@ extends Control
 ## grid covers duration_ms() plus a 5 s tail so the timeline can scroll
 ## past the last note.
 ##
-## save() validates the chart first (upload-wizard pattern), writes
+## save() validates the chart first (upload-wizard pattern), confirms
+## overwrites of an existing file (Task 8), writes
 ## user://beatmaps/<id>_<difficulty_lowercase>.json, and on success points
-## GameSession.selected_beatmap at it and emits save_completed(path).
+## GameSession.selected_beatmap at it, shows the "Saved!" feedback label,
+## and emits save_completed(path). Ctrl+S (the default InputMap's
+## save_action) mirrors the Save button.
 ## Cancel returns to the upload wizard (Phase 5 rewires this to the song
 ## browser). With no beatmap available the editor shows an error dialog and
 ## disables every editing control instead of crashing.
@@ -104,6 +107,10 @@ var _drag_preview_ms: float = 0.0
 @onready var zoom_out_button: Button = $TransportBar/ZoomOutButton
 @onready var zoom_label: Label = $TransportBar/ZoomLabel
 @onready var zoom_in_button: Button = $TransportBar/ZoomInButton
+## Task 8: post-save feedback and overwrite confirmation.
+@onready var saved_label: Label = $SavedLabel
+@onready var overwrite_confirm: ConfirmationDialog = $OverwriteConfirm
+@onready var saved_timer: Timer = $SavedTimer
 @onready var error_dialog: AcceptDialog = $ErrorDialog
 
 ## Undo snapshots: {"notes": Array[Dictionary]} — deep copies of the note
@@ -115,6 +122,10 @@ var _paused: bool = false
 var _syncing_slider: bool = false
 ## Last known position in ms (monotonic clock for the delta fallback).
 var _last_pos_ms: float = 0.0
+## Task 8: save destination awaiting overwrite confirmation; "" when no
+## confirmation is pending. The confirmation's confirmed signal runs the
+## deferred write through _perform_save().
+var _pending_save_path: String = ""
 
 
 func _ready() -> void:
@@ -168,6 +179,19 @@ func _ready() -> void:
 	if timeline.get("snap_threshold_ms") != null:
 		timeline.set("snap_threshold_ms", SNAP_THRESHOLD_MS)
 	playhead_changed.connect(_on_playhead_for_timeline)
+	# Task 8 wiring: the overwrite confirmation's confirm/cancel buttons drive
+	# the deferred write and the silent cancel; the Saved! timer hides the
+	# feedback label after its one-shot window. Wired before the error-state
+	# return below so Ctrl+S guards and confirmations behave even when no
+	# chart is loaded.
+	saved_timer.timeout.connect(_on_saved_timer_timeout)
+	overwrite_confirm.confirmed.connect(_on_overwrite_confirmed)
+	# Cancel / window-close abort silently (no save_failed — the user simply
+	# declined), but they must still drop the pending path so a stale target
+	# can never leak into a later confirmation (same trio the wizard's
+	# long-track dialog wires).
+	overwrite_confirm.canceled.connect(_on_overwrite_canceled)
+	overwrite_confirm.close_requested.connect(_on_overwrite_canceled)
 
 	# Phase 3 exit criterion: the wizard hands the fresh chart over through
 	# pending_beatmap (consumed exactly once); a re-opened editor falls back
@@ -495,6 +519,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		var focus: Control = get_viewport().gui_get_focus_owner()
 		if focus is LineEdit or focus is TextEdit:
 			return
+		# Task 8: Ctrl+S mirrors the Save button (gated on is_editing exactly
+		# like the button's disabled state). Auto-repeat was already rejected
+		# above; save_action is Ctrl+S, which never collides with Esc's
+		# pause_action.
+		if key.is_action_pressed("save_action"):
+			if is_editing:
+				save()
+			get_viewport().set_input_as_handled()
+			return
 		match key.keycode:
 			KEY_A:
 				add_note("left", playhead_ms)
@@ -805,9 +838,22 @@ func _refresh_timeline() -> void:
 		timeline.set_data(beatmap.notes, beats_ms, beatmap.duration_ms())
 
 
-## Validate the chart, write user://beatmaps/<id>_<difficulty>.json, and
-## hand it to GameSession on success (README data flow). Any failure emits
-## save_failed with a friendly message and shows the error dialog.
+## Task 8: the canonical save destination for this chart — the same string
+## save() writes to, exposed so tests (and later flows) can check existence
+## without duplicating the naming rule. Per the task sketch only the
+## difficulty segment is lowercased; the id is already lowercase by the
+## contract's ^[a-z0-9_]+$ rule.
+func beatmap_path() -> String:
+	return "%s/%s_%s.json" % [BEATMAPS_DIR, beatmap.id, beatmap.difficulty.to_lower()]
+
+
+## Validate the chart, confirm overwriting an existing file (Task 8), write
+## user://beatmaps/<id>_<difficulty_lowercase>.json, and hand it to
+## GameSession on success (README data flow). Any failure emits save_failed
+## with a friendly message and shows the error dialog; success additionally
+## shows the "Saved!" feedback label. When the target file already exists
+## this opens the overwrite confirmation and defers the write to
+## _perform_save() (the confirmation's confirmed signal drives it).
 func save() -> void:
 	var message: String = ""
 	if beatmap == null:
@@ -821,21 +867,72 @@ func save() -> void:
 		save_failed.emit(message)
 		_show_error(message)
 		return
+	# Contract §8 storage rule: user data lives under user:// — make sure the
+	# folder exists first (same convention as the upload wizard).
 	var dir_err: Error = DirAccess.make_dir_recursive_absolute(BEATMAPS_DIR)
 	if dir_err != OK and dir_err != ERR_ALREADY_EXISTS:
 		message = "Could not create the beatmaps folder (error %d)." % dir_err
 		save_failed.emit(message)
 		_show_error(message)
 		return
-	var save_path: String = "%s/%s_%s.json" % [BEATMAPS_DIR, beatmap.id, beatmap.difficulty.to_lower()]
-	var save_err: Error = beatmap.save_to_file(save_path)
+	var save_path: String = beatmap_path()
+	# Task 8: overwriting ALWAYS asks first — no force flag, no silent clobber.
+	if FileAccess.file_exists(save_path):
+		_pending_save_path = save_path
+		overwrite_confirm.dialog_text = "A beatmap already exists at %s. Overwrite it?" % save_path
+		overwrite_confirm.popup_centered()
+		return
+	_perform_save(save_path)
+
+
+## The post-confirmation write (Task 8): separated from save() so headless
+## tests can drive it directly without a blocking modal. Sorts the notes
+## (idempotent on already-sorted data), writes the file, and only reports
+## success AFTER the Error check — never before.
+func _perform_save(path: String) -> void:
+	if beatmap == null:
+		var message: String = "No beatmap loaded."
+		save_failed.emit(message)
+		_show_error(message)
+		return
+	beatmap.sort_notes()
+	var save_err: Error = beatmap.save_to_file(path)
 	if save_err != OK:
-		message = "Could not save the chart (error %d)." % save_err
+		var message: String = "Could not save: %s" % error_string(save_err)
 		save_failed.emit(message)
 		_show_error(message)
 		return
 	GameSession.selected_beatmap = beatmap
-	save_completed.emit(save_path)
+	_show_saved_feedback()
+	save_completed.emit(path)
+
+
+## Task 8: "Saved!" feedback for one shot window (the SavedTimer hides the
+## label on timeout). A one_shot Timer node is used instead of a
+## SceneTreeTimer so the callback dies with the editor and can never fire
+## into a freed node (documented deviation from the sketch's either/or).
+func _show_saved_feedback() -> void:
+	saved_label.visible = true
+	saved_timer.start()
+
+
+func _on_saved_timer_timeout() -> void:
+	saved_label.visible = false
+
+
+## Task 8: the overwrite confirmation's confirm button runs the deferred
+## write; cancel (or a window close) is silent — no save_failed, the user
+## simply declined — but the pending target is dropped either way.
+func _on_overwrite_confirmed() -> void:
+	var path: String = _pending_save_path
+	_pending_save_path = ""
+	if path.is_empty():
+		return
+	_perform_save(path)
+
+
+func _on_overwrite_canceled() -> void:
+	_pending_save_path = ""
 
 
 ## Enable or disable every editing control. The no-beatmap error state calls
@@ -922,3 +1019,16 @@ func _exit_tree() -> void:
 		timeline.seek_requested.disconnect(_on_timeline_seek_requested)
 	if playhead_changed.is_connected(_on_playhead_for_timeline):
 		playhead_changed.disconnect(_on_playhead_for_timeline)
+	# Task 8 wiring teardown (guarded, same pattern as above): the saved
+	# timer and the overwrite confirmation are the only new connections.
+	if saved_timer != null and saved_timer.timeout.is_connected(_on_saved_timer_timeout):
+		saved_timer.timeout.disconnect(_on_saved_timer_timeout)
+	if overwrite_confirm != null \
+			and overwrite_confirm.confirmed.is_connected(_on_overwrite_confirmed):
+		overwrite_confirm.confirmed.disconnect(_on_overwrite_confirmed)
+	if overwrite_confirm != null \
+			and overwrite_confirm.canceled.is_connected(_on_overwrite_canceled):
+		overwrite_confirm.canceled.disconnect(_on_overwrite_canceled)
+	if overwrite_confirm != null \
+			and overwrite_confirm.close_requested.is_connected(_on_overwrite_canceled):
+		overwrite_confirm.close_requested.disconnect(_on_overwrite_canceled)

@@ -247,6 +247,44 @@ func _build_editor_scene() -> void:
 	root.add_child(error_dialog)
 	error_dialog.owner = root
 
+	# Task 8: SavedLabel — brief "Saved!" feedback above the bottom bar,
+	# hidden until a successful save; SavedTimer (one_shot, 1.5 s) hides it
+	# again on timeout (editor script _show_saved_feedback / timer handler).
+	var saved_label := Label.new()
+	saved_label.name = "SavedLabel"
+	saved_label.text = "Saved!"
+	saved_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	saved_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	saved_label.anchor_right = 1.0
+	saved_label.offset_left = MARGIN
+	saved_label.offset_right = -MARGIN
+	saved_label.offset_top = -(MARGIN + BOTTOM_HEIGHT + BAR_GAP + TRANSPORT_HEIGHT + 32.0)
+	saved_label.offset_bottom = -(MARGIN + BOTTOM_HEIGHT + BAR_GAP + TRANSPORT_HEIGHT)
+	saved_label.visible = false
+	root.add_child(saved_label)
+	saved_label.owner = root
+
+	var saved_timer := Timer.new()
+	saved_timer.name = "SavedTimer"
+	saved_timer.wait_time = 1.5
+	saved_timer.one_shot = true
+	saved_timer.autostart = false
+	root.add_child(saved_timer)
+	saved_timer.owner = root
+
+	# Task 8: OverwriteConfirm — asked BEFORE any write to an existing
+	# chart file (task doc: overwrite ALWAYS requires confirmation). The
+	# dialog text is set at runtime with the target path; confirmed drives
+	# _perform_save(), cancel is silent.
+	var overwrite_confirm := ConfirmationDialog.new()
+	overwrite_confirm.name = "OverwriteConfirm"
+	overwrite_confirm.title = "Overwrite Beatmap?"
+	overwrite_confirm.dialog_text = ""
+	overwrite_confirm.ok_button_text = "Overwrite"
+	overwrite_confirm.cancel_button_text = "Cancel"
+	root.add_child(overwrite_confirm)
+	overwrite_confirm.owner = root
+
 	# Pack & save.
 	var scene := PackedScene.new()
 	var result := scene.pack(root)

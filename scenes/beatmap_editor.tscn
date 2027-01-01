@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/ui/beatmap_editor.gd" id="2_64676"]
 [ext_resource type="Script" path="res://scripts/ui/timeline_control.gd" id="1_pfulb"]
 
-[node name="BeatmapEditor" type="Control" unique_id=1012944889]
+[node name="BeatmapEditor" type="Control" unique_id=1435470549]
 
 script = ExtResource("2_64676")
 layout_mode = 3
@@ -11,16 +11,16 @@ anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 
-[node name="Background" type="ColorRect" parent="." unique_id=1405313976]
+[node name="Background" type="ColorRect" parent="." unique_id=626936489]
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.08, 0.09, 0.11, 1)
 
-[node name="AudioPlayer" type="AudioStreamPlayer" parent="." unique_id=659009468]
+[node name="AudioPlayer" type="AudioStreamPlayer" parent="." unique_id=1479689706]
 bus = &"Music"
 
-[node name="InfoLabel" type="Label" parent="." unique_id=449370745]
+[node name="InfoLabel" type="Label" parent="." unique_id=1420429925]
 layout_mode = 0
 anchor_right = 1.0
 offset_left = 24.0
@@ -30,7 +30,7 @@ offset_bottom = 52.0
 text = "No beatmap loaded"
 horizontal_alignment = 1
 
-[node name="TimelinePanel" type="PanelContainer" parent="." unique_id=875583498]
+[node name="TimelinePanel" type="PanelContainer" parent="." unique_id=678724059]
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -39,11 +39,11 @@ offset_top = 64.0
 offset_right = -24.0
 offset_bottom = -136.0
 
-[node name="TimelineControl" type="Control" parent="TimelinePanel" unique_id=975875457]
+[node name="TimelineControl" type="Control" parent="TimelinePanel" unique_id=1382407496]
 layout_mode = 2
 script = ExtResource("1_pfulb")
 
-[node name="TransportBar" type="HBoxContainer" parent="." unique_id=73393386]
+[node name="TransportBar" type="HBoxContainer" parent="." unique_id=184481164]
 layout_mode = 0
 anchor_top = 1.0
 anchor_right = 1.0
@@ -54,50 +54,50 @@ offset_right = -24.0
 offset_bottom = -76.0
 theme_override_constants/separation = 12
 
-[node name="PlayButton" type="Button" parent="TransportBar" unique_id=453384269]
+[node name="PlayButton" type="Button" parent="TransportBar" unique_id=1939943620]
 custom_minimum_size = Vector2(72, 48)
 layout_mode = 2
 text = "Play"
 
-[node name="PauseButton" type="Button" parent="TransportBar" unique_id=2111225255]
+[node name="PauseButton" type="Button" parent="TransportBar" unique_id=384233446]
 custom_minimum_size = Vector2(72, 48)
 layout_mode = 2
 text = "Pause"
 
-[node name="StopButton" type="Button" parent="TransportBar" unique_id=1931093227]
+[node name="StopButton" type="Button" parent="TransportBar" unique_id=924673664]
 custom_minimum_size = Vector2(72, 48)
 layout_mode = 2
 text = "Stop"
 
-[node name="AddLeftButton" type="Button" parent="TransportBar" unique_id=474349877]
+[node name="AddLeftButton" type="Button" parent="TransportBar" unique_id=1766525568]
 custom_minimum_size = Vector2(88, 48)
 layout_mode = 2
 text = "Add Left"
 
-[node name="AddRightButton" type="Button" parent="TransportBar" unique_id=1675111710]
+[node name="AddRightButton" type="Button" parent="TransportBar" unique_id=1348298224]
 custom_minimum_size = Vector2(88, 48)
 layout_mode = 2
 text = "Add Right"
 
-[node name="DeleteButton" type="Button" parent="TransportBar" unique_id=576789561]
+[node name="DeleteButton" type="Button" parent="TransportBar" unique_id=1454971902]
 custom_minimum_size = Vector2(88, 48)
 layout_mode = 2
 text = "Delete"
 
-[node name="SnapCheck" type="CheckBox" parent="TransportBar" unique_id=432816606]
+[node name="SnapCheck" type="CheckBox" parent="TransportBar" unique_id=1984689030]
 custom_minimum_size = Vector2(72, 48)
 layout_mode = 2
 tooltip_text = "Snap notes to the nearest beat within 80 ms."
 button_pressed = true
 text = "Snap"
 
-[node name="ZoomOutButton" type="Button" parent="TransportBar" unique_id=885504563]
+[node name="ZoomOutButton" type="Button" parent="TransportBar" unique_id=1863641777]
 custom_minimum_size = Vector2(72, 48)
 layout_mode = 2
 tooltip_text = "Zoom out (÷1.5)."
 text = "Zoom -"
 
-[node name="ZoomLabel" type="Label" parent="TransportBar" unique_id=856131391]
+[node name="ZoomLabel" type="Label" parent="TransportBar" unique_id=486140207]
 custom_minimum_size = Vector2(56, 48)
 layout_mode = 2
 tooltip_text = "Timeline scale (100% = default)."
@@ -105,19 +105,19 @@ text = "100%"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="ZoomInButton" type="Button" parent="TransportBar" unique_id=1513474926]
+[node name="ZoomInButton" type="Button" parent="TransportBar" unique_id=1313948180]
 custom_minimum_size = Vector2(72, 48)
 layout_mode = 2
 tooltip_text = "Zoom in (×1.5)."
 text = "Zoom +"
 
-[node name="SeekSlider" type="HSlider" parent="TransportBar" unique_id=749126079]
+[node name="SeekSlider" type="HSlider" parent="TransportBar" unique_id=361349021]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
 max_value = 1.0
 
-[node name="BottomBar" type="HBoxContainer" parent="." unique_id=1923617772]
+[node name="BottomBar" type="HBoxContainer" parent="." unique_id=1148732935]
 layout_mode = 0
 anchor_top = 1.0
 anchor_right = 1.0
@@ -129,16 +129,36 @@ offset_bottom = -24.0
 theme_override_constants/separation = 12
 alignment = 2
 
-[node name="SaveButton" type="Button" parent="BottomBar" unique_id=1166097760]
+[node name="SaveButton" type="Button" parent="BottomBar" unique_id=1135109745]
 custom_minimum_size = Vector2(100, 40)
 layout_mode = 2
 text = "Save"
 
-[node name="CancelButton" type="Button" parent="BottomBar" unique_id=1520841694]
+[node name="CancelButton" type="Button" parent="BottomBar" unique_id=1794757453]
 custom_minimum_size = Vector2(100, 40)
 layout_mode = 2
 text = "Cancel"
 
-[node name="ErrorDialog" type="AcceptDialog" parent="." unique_id=805214529]
+[node name="ErrorDialog" type="AcceptDialog" parent="." unique_id=2099527799]
 title = "Beatmap Editor"
 ok_button_text = "OK"
+
+[node name="SavedLabel" type="Label" parent="." unique_id=676664136]
+visible = false
+layout_mode = 0
+anchor_right = 1.0
+offset_left = 24.0
+offset_top = -156.0
+offset_right = -24.0
+offset_bottom = -124.0
+text = "Saved!"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SavedTimer" type="Timer" parent="." unique_id=681972540]
+wait_time = 1.5
+one_shot = true
+
+[node name="OverwriteConfirm" type="ConfirmationDialog" parent="." unique_id=808833598]
+title = "Overwrite Beatmap?"
+ok_button_text = "Overwrite"
