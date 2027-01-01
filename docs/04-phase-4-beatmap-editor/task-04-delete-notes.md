@@ -1,7 +1,7 @@
 # Task 4 — Delete Notes
 
 > **Phase:** Phase 4 — Beatmap Editor  
-> **Status:** ⬜ TODO  
+> **Status:** ✅ DONE  
 > **Issue:** #80  
 > **Branch:** `feature/p4-task4-delete-notes`  
 > **Depends on:** Tasks 1–2  
@@ -54,10 +54,10 @@ func delete_note(index: int) -> bool:
 
 ## Acceptance Criteria
 
-- [ ] Clicking a note selects it and draws an outline.
-- [ ] Delete/Backspace and the button remove the selected note.
-- [ ] Deleting with no selection does nothing and does not crash.
-- [ ] Undo restores the deleted note at the same index and time.
+- [x] Clicking a note selects it and draws an outline.
+- [x] Delete/Backspace and the button remove the selected note.
+- [x] Deleting with no selection does nothing and does not crash.
+- [x] Undo restores the deleted note at the same index and time.
 
 ## Verification
 
@@ -65,6 +65,12 @@ func delete_note(index: int) -> bool:
 godot --headless --path . --check-only -s res://scripts/ui/beatmap_editor.gd
 godot --headless --path . --quit-after 180
 ~~~
+
+Verified 2027-01-01: `tools/tests/test_delete_notes.tscn` 50/50 (click-to-select + empty-space deselect, Delete/Backspace/DeleteButton removal, focus + echo guards, no-selection no-op incl. out-of-range indices, deleting the only note leaves an empty editable chart, undo restores at the same index and time, selection cleared by add/move/undo/load, timeline `selected_index` mirror + white-outline state); Task 1 regression 72/72; Task 2 regression 30/30; Task 3 regression 33/33; `--quit-after 180` free of SCRIPT/Parse errors (only the pre-existing "1 resources still in use at exit" notice, present on clean main).
+
+Note: `--check-only -s res://scripts/ui/beatmap_editor.gd` reports the pre-existing "Identifier not found: GameSession" — autoload identifiers do not resolve in `-s` mode (the file references GameSession since Task 1). Compilation is proven by the main-scene suite runs above, where the editor script loads and executes.
+
+Deviation from the API sketch above: `delete_note()` routes its post-mutation refresh through the existing `_refresh_after_mutation()` choke point instead of calling `timeline.set_data()` + `beatmap_changed.emit()` directly. That choke point already pushes notes/beats/duration into the timeline, emits `beatmap_changed`, and clears the selection — reusing it keeps one mutation path for add/move/undo/delete and guarantees `selected_index` can never go stale after a re-sort. Behaviour matches the sketch (undo pushed before `remove_at()`, selection cleared, timeline refreshed, signal emitted).
 
 ## Pitfalls
 

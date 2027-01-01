@@ -55,6 +55,11 @@ var is_playing: bool = false
 ## beat-magnet logic and its UI; _snap_time() stays the identity until
 ## then, so routing add_note through it now changes nothing.
 var snap_enabled: bool = true
+## Task 4: index of the note the user selected by clicking the timeline;
+## -1 = none. Never allowed to go stale: every chart mutation clears it at
+## the _refresh_after_mutation() choke point (sorts shift indices), and it
+## is mirrored into the timeline's selected_index highlight.
+var selected_index: int = -1
 
 @onready var audio_player: AudioStreamPlayer = $AudioPlayer
 @onready var timeline: Control = $TimelinePanel/TimelineControl
@@ -67,6 +72,7 @@ var snap_enabled: bool = true
 @onready var cancel_button: Button = $BottomBar/CancelButton
 @onready var add_left_button: Button = $TransportBar/AddLeftButton
 @onready var add_right_button: Button = $TransportBar/AddRightButton
+@onready var delete_button: Button = $TransportBar/DeleteButton
 @onready var error_dialog: AcceptDialog = $ErrorDialog
 
 ## Undo snapshots: {"notes": Array[Dictionary]} — deep copies of the note
@@ -89,11 +95,16 @@ func _ready() -> void:
 	cancel_button.pressed.connect(_on_cancel_pressed)
 	add_left_button.pressed.connect(_on_add_left_pressed)
 	add_right_button.pressed.connect(_on_add_right_pressed)
+	delete_button.pressed.connect(_on_delete_pressed)
 	audio_player.finished.connect(_on_audio_finished)
 	# Task 2 wiring: the timeline asks the editor to seek, and the editor
 	# pushes its playhead into the timeline (guarded, existing style).
 	if timeline.has_signal("seek_requested"):
 		timeline.seek_requested.connect(_on_timeline_seek_requested)
+	# Task 4 wiring: the timeline reports note clicks for selection
+	# (guarded the same way as the seek connection above).
+	if timeline.has_signal("note_clicked"):
+		timeline.note_clicked.connect(_on_note_clicked)
 	playhead_changed.connect(_on_playhead_for_timeline)
 
 	# Phase 3 exit criterion: the wizard hands the fresh chart over through
@@ -128,6 +139,9 @@ func load_beatmap(p_beatmap: BeatmapScript, p_beats: Array) -> void:
 	is_playing = false
 	playhead_ms = 0.0
 	_last_pos_ms = 0.0
+	# Task 4: a fresh chart never inherits the previous selection (the
+	# timeline highlight would otherwise point at an unrelated note).
+	set_selected_note(-1)
 	if audio_player.stream != null:
 		audio_player.stop()
 	_load_audio()
@@ -328,9 +342,37 @@ func _on_add_right_pressed() -> void:
 	add_note("right", playhead_ms)
 
 
-## Task 3: A / L add notes at the playhead. Auto-repeat is ignored, and keys
-## typed into a text field (future title/metadata inputs) never reach the
-## editor while it has focus.
+## Task 4: the timeline reports a left click on a note (its index) or on
+## empty space (-1). Adopt it as the selection; set_selected_note() mirrors
+## it into the timeline's white-outline highlight.
+func _on_note_clicked(index: int) -> void:
+	set_selected_note(index)
+
+
+## Task 4: the Delete button removes the selected note — the same path the
+## Delete/Backspace keys use. With no selection, delete_note(-1) is a no-op.
+func _on_delete_pressed() -> void:
+	delete_note(selected_index)
+
+
+## Task 4: adopt p_index as the selected note and mirror it into the
+## timeline highlight. A negative or out-of-range index clears the selection;
+## a timeline without the property keeps its own state (defensive Task 2
+## style — the property is script-defined, so existence is probed with
+## get() — a script property with a getter never reads null — and the
+## assignment goes through set()).
+func set_selected_note(p_index: int) -> void:
+	selected_index = p_index
+	if beatmap != null and selected_index >= beatmap.notes.size():
+		selected_index = -1
+	if timeline != null and timeline.get("selected_index") != null:
+		timeline.set("selected_index", selected_index)
+
+
+## Task 3: A / L add notes at the playhead; Task 4: Delete / Backspace remove
+## the selected note. Auto-repeat is ignored, and keys typed into a text
+## field (future title/metadata inputs) never reach the editor while it has
+## focus.
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key := event as InputEventKey
@@ -344,6 +386,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				add_note("left", playhead_ms)
 			KEY_L:
 				add_note("right", playhead_ms)
+			KEY_DELETE:
+				delete_note(selected_index)
+			KEY_BACKSPACE:
+				delete_note(selected_index)
 
 
 func _update_slider() -> void:
@@ -413,7 +459,9 @@ func _scroll_note_into_view(note_time: int) -> void:
 
 
 ## Remove the note at index. False for a missing beatmap or out-of-range
-## index; success pushes an undo snapshot first.
+## index; success pushes an undo snapshot first. Task 4: the selection is
+## cleared by _refresh_after_mutation() (the shared mutation choke point),
+## so the highlight never points at a shifted index.
 func delete_note(index: int) -> bool:
 	if beatmap == null or not is_editing:
 		return false
@@ -478,6 +526,12 @@ func undo() -> void:
 
 
 func _refresh_after_mutation() -> void:
+	# Task 4: every mutation re-sorts or reorders the chart, which can shift
+	# or invalidate the selected index — clear the selection at this single
+	# choke point (task-04 pitfall: "do not keep selected_index after a sort;
+	# re-resolve or clear it"). delete_note's clear requirement is covered
+	# here too, before the timeline is re-fed.
+	set_selected_note(-1)
 	_refresh_info()
 	_refresh_timeline()
 	beatmap_changed.emit()
@@ -586,6 +640,12 @@ func _exit_tree() -> void:
 		add_left_button.pressed.disconnect(_on_add_left_pressed)
 	if add_right_button != null and add_right_button.pressed.is_connected(_on_add_right_pressed):
 		add_right_button.pressed.disconnect(_on_add_right_pressed)
+	# Task 4 wiring teardown (guarded, same pattern as above).
+	if delete_button != null and delete_button.pressed.is_connected(_on_delete_pressed):
+		delete_button.pressed.disconnect(_on_delete_pressed)
+	if timeline != null and timeline.has_signal("note_clicked") \
+			and timeline.note_clicked.is_connected(_on_note_clicked):
+		timeline.note_clicked.disconnect(_on_note_clicked)
 	# Task 2 wiring teardown (guarded, same pattern as above).
 	if timeline != null and timeline.has_signal("seek_requested") \
 			and timeline.seek_requested.is_connected(_on_timeline_seek_requested):

@@ -11,16 +11,17 @@ extends Control
 ## The control only draws and emits input: it never mutates beatmap.notes and
 ## never references autoloads. The editor pushes the playhead via
 ## set_playhead() (no _process polling) and drives set_data() on every chart
-## change. Left click emits seek_requested; the wheel zooms around the cursor
-## via set_zoom(). note_clicked / note_drag_started / note_dragged /
-## note_drag_ended are the hand-off surface consumed by Tasks 3-7 and are
-## declared but never emitted here.
+## change. Left click emits seek_requested and note_clicked (Task 4: the hit
+## note's index, or -1 for empty space); the wheel zooms around the cursor
+## via set_zoom(). note_drag_started / note_dragged / note_drag_ended are the
+## hand-off surface for later tasks and remain declared but never emitted.
 
 ## Emitted when the user left-clicks the timeline; argument is the clicked
 ## chart time in ms (editor decides whether to seek/clamp).
 signal seek_requested(time_ms: float)
-## Hand-off surface for Tasks 3-7 (add/delete/move). Declared here so later
-## tasks connect without touching this file's API; NOT emitted by Task 2.
+## Emitted on a left click (Task 4): the index of the first note whose drawn
+## rect contains the click, or -1 when the click hit empty space. The editor
+## adopts the index as its selection; the control itself never mutates notes.
 signal note_clicked(index: int)
 ## Hand-off surface for Tasks 3-7 (drag-to-move). NOT emitted by Task 2.
 signal note_drag_started(index: int)
@@ -36,6 +37,18 @@ var px_per_ms: float = 0.1
 var scroll_ms: float = 0.0
 ## Playhead position in ms, pushed by the editor (never polled here).
 var playhead_ms: float = 0.0
+## Backing storage for the selected_index property below.
+var _selected_index: int = -1
+## Index of the note the editor has selected (-1 = none; Task 4). Assignment
+## redraws so the white selection outline follows the editor's selection.
+var selected_index: int:
+	get:
+		return _selected_index
+	set(value):
+		if _selected_index == value:
+			return
+		_selected_index = value
+		queue_redraw()
 
 ## Vertical center of the LEFT note lane (contract red).
 const LANE_LEFT_Y: float = 40.0
@@ -127,6 +140,11 @@ func _gui_input(event: InputEvent) -> void:
 		var btn: InputEventMouseButton = event
 		match btn.button_index:
 			MOUSE_BUTTON_LEFT:
+				# Task 4: report the clicked note (first hit in array order,
+				# or -1 for empty space) so the editor can select/deselect.
+				# The seek itself keeps the Task 2 contract (every left press
+				# seeks to the clicked time).
+				note_clicked.emit(_hit_test_note(btn.position))
 				seek_requested.emit(x_to_time(btn.position.x))
 			MOUSE_BUTTON_WHEEL_UP:
 				set_zoom(px_per_ms * WHEEL_ZOOM_FACTOR, btn.position.x)
@@ -135,6 +153,21 @@ func _gui_input(event: InputEvent) -> void:
 			_:
 				return
 		accept_event()
+
+
+## Index of the first note whose drawn rect contains p, or -1 for empty
+## space. The Rect2 mirrors _draw() exactly (same extents, same lane Y per
+## side), so a hit here is a hit on the pixel the user saw.
+func _hit_test_note(p: Vector2) -> int:
+	for i: int in range(_notes.size()):
+		var note_dict: Dictionary = _notes[i]
+		var nx: float = time_to_x(float(note_dict["time"]))
+		var lane_y: float = LANE_LEFT_Y if str(note_dict["side"]) == "left" else LANE_RIGHT_Y
+		var rect := Rect2(nx - NOTE_HALF_W, lane_y - NOTE_HALF_H,
+				2.0 * NOTE_HALF_W, 2.0 * NOTE_HALF_H)
+		if rect.has_point(p):
+			return i
+	return -1
 
 
 func _draw() -> void:
@@ -152,18 +185,22 @@ func _draw() -> void:
 	draw_line(Vector2(0.0, LANE_LEFT_Y), Vector2(size.x, LANE_LEFT_Y), lane_color, 1.0)
 	draw_line(Vector2(0.0, LANE_RIGHT_Y), Vector2(size.x, LANE_RIGHT_Y), lane_color, 1.0)
 	# Notes: filled rects centered on (time_to_x(time), lane_y), culled
-	# outside the viewport plus a half-note margin.
+	# outside the viewport plus a half-note margin. The selected note (Task 4)
+	# additionally gets a white outline.
 	var cull_min: float = -2.0 * NOTE_HALF_W - 4.0
 	var cull_max: float = size.x + 2.0 * NOTE_HALF_W + 4.0
-	for note: Variant in _notes:
-		var note_dict: Dictionary = note
+	for i: int in range(_notes.size()):
+		var note_dict: Dictionary = _notes[i]
 		var nx: float = time_to_x(float(note_dict["time"]))
 		if nx < cull_min or nx > cull_max:
 			continue
 		var lane_y: float = LANE_LEFT_Y if str(note_dict["side"]) == "left" else LANE_RIGHT_Y
 		var fill: Color = COLOR_LEFT if str(note_dict["side"]) == "left" else COLOR_RIGHT
-		draw_rect(Rect2(nx - NOTE_HALF_W, lane_y - NOTE_HALF_H,
-				2.0 * NOTE_HALF_W, 2.0 * NOTE_HALF_H), fill)
+		var note_rect := Rect2(nx - NOTE_HALF_W, lane_y - NOTE_HALF_H,
+				2.0 * NOTE_HALF_W, 2.0 * NOTE_HALF_H)
+		draw_rect(note_rect, fill)
+		if i == selected_index:
+			draw_rect(note_rect, Color.WHITE, false, 2.0)
 	# Playhead (bright, full height).
 	var px: float = time_to_x(playhead_ms)
 	draw_line(Vector2(px, 0.0), Vector2(px, size.y), COLOR_PLAYHEAD, 2.0)

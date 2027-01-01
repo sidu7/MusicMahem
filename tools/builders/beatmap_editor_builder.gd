@@ -3,8 +3,9 @@
 ## added by Task 2, Issue #78): root Control with beatmap_editor.gd, a
 ## Music-bus AudioStreamPlayer, the info label, the TimelinePanel/
 ## TimelineControl pair (timeline_control.gd since Task 2), the
-## TransportBar (Play/Pause/Stop + SeekSlider), the BottomBar (Save/Cancel),
-## and the shared ErrorDialog. Every node's owner is the packed root.
+## TransportBar (Play/Pause/Stop + Add Left/Right + Delete + SeekSlider),
+## the BottomBar (Save/Cancel), and the shared ErrorDialog. Every node's
+## owner is the packed root.
 ## Usage: godot --headless --path . -s res://tools/builders/beatmap_editor_builder.gd
 
 extends SceneTree
@@ -145,6 +146,15 @@ func _build_editor_scene() -> void:
 	add_right_button.custom_minimum_size = Vector2(88.0, TRANSPORT_HEIGHT)
 	transport_bar.add_child(add_right_button)
 	add_right_button.owner = root
+
+	# Task 4: Delete — removes the selected note (a no-op without a
+	# selection); same pattern/size as the Add buttons.
+	var delete_button := Button.new()
+	delete_button.name = "DeleteButton"
+	delete_button.text = "Delete"
+	delete_button.custom_minimum_size = Vector2(88.0, TRANSPORT_HEIGHT)
+	transport_bar.add_child(delete_button)
+	delete_button.owner = root
 
 	# SeekSlider — max_value is set at runtime from duration_ms(); the
 	# controller guards programmatic updates with _syncing_slider.
