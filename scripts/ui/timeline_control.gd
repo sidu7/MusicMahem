@@ -13,8 +13,11 @@ extends Control
 ## set_playhead() (no _process polling) and drives set_data() on every chart
 ## change. Left click emits seek_requested and note_clicked (Task 4: the hit
 ## note's index, or -1 for empty space); the wheel zooms around the cursor
-## via set_zoom(). note_drag_started / note_dragged / note_drag_ended are the
-## hand-off surface for later tasks and remain declared but never emitted.
+## via set_zoom(). Task 5 (drag-to-move): a left press on a note that then
+## moves more than DRAG_THRESHOLD_PX starts a drag — the control emits
+## note_drag_started / note_dragged (clamped preview time) / note_drag_ended
+## and draws the note at the preview position, but still never mutates the
+## chart; the editor commits the move on release.
 
 ## Emitted when the user left-clicks the timeline; argument is the clicked
 ## chart time in ms (editor decides whether to seek/clamp).
@@ -23,11 +26,15 @@ signal seek_requested(time_ms: float)
 ## rect contains the click, or -1 when the click hit empty space. The editor
 ## adopts the index as its selection; the control itself never mutates notes.
 signal note_clicked(index: int)
-## Hand-off surface for Tasks 3-7 (drag-to-move). NOT emitted by Task 2.
+## Task 5 (drag-to-move): emitted when a left press on a note becomes a drag
+## (pointer moved past DRAG_THRESHOLD_PX). Argument is the pressed note's
+## index; the editor adopts it as the drag target and selection.
 signal note_drag_started(index: int)
-## Hand-off surface for Tasks 3-7 (drag-to-move). NOT emitted by Task 2.
+## Task 5: emitted on every mouse move during a drag with the clamped preview
+## chart time (0..duration_ms). The editor stores it; nothing mutates yet.
 signal note_dragged(index: int, time_ms: float)
-## Hand-off surface for Tasks 3-7 (drag-to-move). NOT emitted by Task 2.
+## Task 5: emitted on left release after a drag. The editor commits the move
+## through move_note(); the control clears its drag state right after.
 signal note_drag_ended(index: int)
 
 ## Horizontal zoom: chart milliseconds per pixel (clamped to 0.01..2.0).
@@ -60,6 +67,11 @@ const NOTE_HALF_H: float = 12.0
 ## Wheel zoom multiplier per notch (Task 2 step 6).
 const WHEEL_ZOOM_FACTOR: float = 1.2
 
+## Task 5 step 4: the pointer must move more than this many px with the left
+## button held (after pressing a note) before a drag starts; smaller motions
+## stay plain clicks (select + seek, Task 2/4 contract).
+const DRAG_THRESHOLD_PX: float = 3.0
+
 ## Zoom bounds (Task 2 step 6: clampf(new_px_per_ms, 0.01, 2.0)).
 const ZOOM_MIN: float = 0.01
 const ZOOM_MAX: float = 2.0
@@ -70,6 +82,10 @@ const COLOR_LEFT: Color = Color(0.90, 0.20, 0.20)
 const COLOR_RIGHT: Color = Color(0.20, 0.40, 0.90)
 ## Playhead line color (bright, distinct from beats/notes).
 const COLOR_PLAYHEAD: Color = Color(1.0, 0.85, 0.2)
+## Task 5 step 5: vertical snap-guide color drawn while dragging with snap
+## enabled (Task 6 replaces the guide position with the real snap target;
+## today _snap_time is the identity, so the guide marks the release point).
+const COLOR_SNAP_GUIDE: Color = Color(0.4, 1.0, 0.9, 0.8)
 
 ## Chart notes this control draws (shallow copies of the editor's arrays).
 var _notes: Array = []
@@ -77,6 +93,20 @@ var _notes: Array = []
 var _beats_ms: Array = []
 ## Chart duration in ms (scroll clamp bound).
 var _duration_ms: float = 0.0
+
+## Task 5 step 5: snap flag mirrored from the editor (the editor owns
+## snap_enabled; this only drives the guide line drawn during a drag).
+var snap_enabled: bool = true
+
+## Task 5 drag state. _drag_button_down tracks the left press; _drag_note_index
+## is the note under it (-1 for empty space or no press); _dragging turns true
+## once the pointer passes DRAG_THRESHOLD_PX; _drag_preview_ms is the latest
+## clamped preview time. The control never mutates the chart.
+var _drag_button_down: bool = false
+var _drag_note_index: int = -1
+var _dragging: bool = false
+var _drag_preview_ms: float = 0.0
+var _drag_press_pos: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -91,6 +121,10 @@ func set_data(notes: Array, beats_ms: Array, duration_ms: float) -> void:
 	_notes = notes.duplicate()
 	_beats_ms = beats_ms.duplicate()
 	_duration_ms = duration_ms
+	# Task 5: a chart re-feed invalidates any in-flight drag index (the editor
+	# re-feeds during the drag commit itself, after note_drag_ended already
+	# fired — clearing twice is harmless and idempotent).
+	_clear_drag_state()
 	set_scroll_ms(scroll_ms)
 	queue_redraw()
 
@@ -136,16 +170,20 @@ func visible_duration_ms() -> float:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
+	if event is InputEventMouseMotion:
+		# Task 5: motion only matters while a tracked press is alive.
+		_handle_drag_motion(event as InputEventMouseMotion)
+		return
+	if event is InputEventMouseButton:
 		var btn: InputEventMouseButton = event
+		if btn.button_index == MOUSE_BUTTON_LEFT:
+			if btn.pressed:
+				_handle_left_press(btn.position)
+			else:
+				_handle_left_release(btn.position)
+			accept_event()
+			return
 		match btn.button_index:
-			MOUSE_BUTTON_LEFT:
-				# Task 4: report the clicked note (first hit in array order,
-				# or -1 for empty space) so the editor can select/deselect.
-				# The seek itself keeps the Task 2 contract (every left press
-				# seeks to the clicked time).
-				note_clicked.emit(_hit_test_note(btn.position))
-				seek_requested.emit(x_to_time(btn.position.x))
 			MOUSE_BUTTON_WHEEL_UP:
 				set_zoom(px_per_ms * WHEEL_ZOOM_FACTOR, btn.position.x)
 			MOUSE_BUTTON_WHEEL_DOWN:
@@ -153,6 +191,58 @@ func _gui_input(event: InputEvent) -> void:
 			_:
 				return
 		accept_event()
+
+
+## Task 5: a left press always reports the click (Task 4: note index or -1)
+## and the seek (Task 2), and starts tracking a potential drag when it hit a
+## note. The drag itself only begins once the pointer moves past
+## DRAG_THRESHOLD_PX (_handle_drag_motion), so a plain click never mutates
+## anything and a press on empty space can never start a drag.
+func _handle_left_press(pos: Vector2) -> void:
+	_drag_button_down = true
+	_drag_press_pos = pos
+	_dragging = false
+	_drag_note_index = _hit_test_note(pos)
+	if _drag_note_index >= 0:
+		_drag_preview_ms = clampf(x_to_time(pos.x), 0.0, _duration_ms)
+	note_clicked.emit(_drag_note_index)
+	seek_requested.emit(x_to_time(pos.x))
+
+
+## Task 5 step 4: with a note press tracked, the first motion past
+## DRAG_THRESHOLD_PX starts the drag (note_drag_started); every later motion
+## emits the clamped preview time (note_dragged, Task 5 step 5) and redraws
+## the note at the preview x. The chart itself is never touched here.
+func _handle_drag_motion(motion: InputEventMouseMotion) -> void:
+	if not _drag_button_down or _drag_note_index < 0:
+		return
+	if not _dragging:
+		if motion.position.distance_to(_drag_press_pos) <= DRAG_THRESHOLD_PX:
+			return
+		_dragging = true
+		note_drag_started.emit(_drag_note_index)
+	_drag_preview_ms = clampf(x_to_time(motion.position.x), 0.0, _duration_ms)
+	note_dragged.emit(_drag_note_index, _drag_preview_ms)
+	queue_redraw()
+
+
+## Task 5 step 3 (timeline side): the left release commits the drag — emit
+## note_drag_ended (the editor calls move_note with the preview time) and
+## clear the drag state so the next press starts fresh.
+func _handle_left_release(_pos: Vector2) -> void:
+	if _dragging and _drag_note_index >= 0:
+		note_drag_ended.emit(_drag_note_index)
+	_clear_drag_state()
+	queue_redraw()
+
+
+## Reset every drag-tracking variable (release, chart re-feed, or a fresh
+## press). Idempotent.
+func _clear_drag_state() -> void:
+	_drag_button_down = false
+	_dragging = false
+	_drag_note_index = -1
+	_drag_preview_ms = 0.0
 
 
 ## Index of the first note whose drawn rect contains p, or -1 for empty
@@ -186,21 +276,39 @@ func _draw() -> void:
 	draw_line(Vector2(0.0, LANE_RIGHT_Y), Vector2(size.x, LANE_RIGHT_Y), lane_color, 1.0)
 	# Notes: filled rects centered on (time_to_x(time), lane_y), culled
 	# outside the viewport plus a half-note margin. The selected note (Task 4)
-	# additionally gets a white outline.
+	# additionally gets a white outline. Task 5: while dragging, the note's
+	# home slot stays visible as a ghost and the solid marker follows the
+	# preview position (drawn after the loop so it renders on top).
 	var cull_min: float = -2.0 * NOTE_HALF_W - 4.0
 	var cull_max: float = size.x + 2.0 * NOTE_HALF_W + 4.0
 	for i: int in range(_notes.size()):
 		var note_dict: Dictionary = _notes[i]
+		var lane_y: float = LANE_LEFT_Y if str(note_dict["side"]) == "left" else LANE_RIGHT_Y
+		var fill: Color = COLOR_LEFT if str(note_dict["side"]) == "left" else COLOR_RIGHT
 		var nx: float = time_to_x(float(note_dict["time"]))
 		if nx < cull_min or nx > cull_max:
 			continue
-		var lane_y: float = LANE_LEFT_Y if str(note_dict["side"]) == "left" else LANE_RIGHT_Y
-		var fill: Color = COLOR_LEFT if str(note_dict["side"]) == "left" else COLOR_RIGHT
 		var note_rect := Rect2(nx - NOTE_HALF_W, lane_y - NOTE_HALF_H,
 				2.0 * NOTE_HALF_W, 2.0 * NOTE_HALF_H)
+		if _dragging and i == _drag_note_index:
+			draw_rect(note_rect, Color(fill.r, fill.g, fill.b, 0.35))
+			continue
 		draw_rect(note_rect, fill)
 		if i == selected_index:
 			draw_rect(note_rect, Color.WHITE, false, 2.0)
+	# Task 5: the drag preview marker plus the vertical snap guide (step 5).
+	if _dragging and _drag_note_index >= 0 and _drag_note_index < _notes.size():
+		var preview_dict: Dictionary = _notes[_drag_note_index]
+		var preview_lane_y: float = LANE_LEFT_Y if str(preview_dict["side"]) == "left" else LANE_RIGHT_Y
+		var preview_fill: Color = COLOR_LEFT if str(preview_dict["side"]) == "left" else COLOR_RIGHT
+		var preview_x: float = time_to_x(_drag_preview_ms)
+		var preview_rect := Rect2(preview_x - NOTE_HALF_W, preview_lane_y - NOTE_HALF_H,
+				2.0 * NOTE_HALF_W, 2.0 * NOTE_HALF_H)
+		draw_rect(preview_rect, preview_fill)
+		draw_rect(preview_rect, Color.WHITE, false, 2.0)
+		if snap_enabled:
+			draw_line(Vector2(preview_x, 0.0), Vector2(preview_x, size.y),
+					COLOR_SNAP_GUIDE, 1.0)
 	# Playhead (bright, full height).
 	var px: float = time_to_x(playhead_ms)
 	draw_line(Vector2(px, 0.0), Vector2(px, size.y), COLOR_PLAYHEAD, 2.0)
