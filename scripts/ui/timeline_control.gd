@@ -36,6 +36,12 @@ signal note_dragged(index: int, time_ms: float)
 ## Task 5: emitted on left release after a drag. The editor commits the move
 ## through move_note(); the control clears its drag state right after.
 signal note_drag_ended(index: int)
+## Task 7: emitted whenever px_per_ms actually changes (including the clamp
+## inside set_zoom landing on a new value). Carries the NEW px_per_ms. The
+## editor listens to drive the ZoomLabel and the playhead centering — this
+## is the single notification point for BOTH the button path (editor
+## zoom_by) and the wheel path (which calls set_zoom directly here).
+signal zoom_changed(px_per_ms: float)
 
 ## Horizontal zoom: chart milliseconds per pixel (clamped to 0.01..2.0).
 var px_per_ms: float = 0.1
@@ -154,12 +160,18 @@ func set_scroll_ms(value: float) -> void:
 
 
 ## Zoom to new_px_per_ms while keeping the chart time under anchor_x stable
-## (Task 2 step 6), then clamp scroll and redraw.
+## (Task 2 step 6), then clamp scroll and redraw. Task 7: when the clamped
+## px_per_ms actually differs from the previous value, emit zoom_changed so
+## the editor can refresh the ZoomLabel and re-center an off-screen playhead
+## (the wheel path reaches here directly, bypassing editor zoom_by).
 func set_zoom(new_px_per_ms: float, anchor_x: float) -> void:
 	var t: float = x_to_time(anchor_x)
+	var previous: float = px_per_ms
 	px_per_ms = clampf(new_px_per_ms, ZOOM_MIN, ZOOM_MAX)
 	scroll_ms = t - anchor_x / px_per_ms
 	set_scroll_ms(scroll_ms)
+	if px_per_ms != previous:
+		zoom_changed.emit(px_per_ms)
 
 
 ## Chart time (ms) to viewport x (README formula).

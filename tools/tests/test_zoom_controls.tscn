@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools/tests/test_zoom_controls.gd" id="1_4vggm"]
+
+[node name="TestZoomControls" type="Node" unique_id=1524029025]
+script = ExtResource("1_4vggm")

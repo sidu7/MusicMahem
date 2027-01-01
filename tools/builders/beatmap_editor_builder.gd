@@ -3,7 +3,8 @@
 ## added by Task 2, Issue #78): root Control with beatmap_editor.gd, a
 ## Music-bus AudioStreamPlayer, the info label, the TimelinePanel/
 ## TimelineControl pair (timeline_control.gd since Task 2), the
-## TransportBar (Play/Pause/Stop + Add Left/Right + Delete + SeekSlider),
+## TransportBar (Play/Pause/Stop + Add Left/Right + Delete + Snap +
+## Zoom out/%/in since Task 7 + SeekSlider),
 ## the BottomBar (Save/Cancel), and the shared ErrorDialog. Every node's
 ## owner is the packed root.
 ## Usage: godot --headless --path . -s res://tools/builders/beatmap_editor_builder.gd
@@ -167,6 +168,36 @@ func _build_editor_scene() -> void:
 	snap_check.custom_minimum_size = Vector2(72.0, TRANSPORT_HEIGHT)
 	transport_bar.add_child(snap_check)
 	snap_check.owner = root
+
+	# Task 7: zoom controls (out | % | in) between SnapCheck and the
+	# expanding SeekSlider. ZoomLabel shows the scale relative to the
+	# default 0.1 px/ms (100%); the editor keeps it in sync via the
+	# timeline's zoom_changed signal.
+	var zoom_out_button := Button.new()
+	zoom_out_button.name = "ZoomOutButton"
+	zoom_out_button.text = "Zoom -"
+	zoom_out_button.tooltip_text = "Zoom out (÷1.5)."
+	zoom_out_button.custom_minimum_size = Vector2(72.0, TRANSPORT_HEIGHT)
+	transport_bar.add_child(zoom_out_button)
+	zoom_out_button.owner = root
+
+	var zoom_label := Label.new()
+	zoom_label.name = "ZoomLabel"
+	zoom_label.text = "100%"
+	zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	zoom_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	zoom_label.tooltip_text = "Timeline scale (100% = default)."
+	zoom_label.custom_minimum_size = Vector2(56.0, TRANSPORT_HEIGHT)
+	transport_bar.add_child(zoom_label)
+	zoom_label.owner = root
+
+	var zoom_in_button := Button.new()
+	zoom_in_button.name = "ZoomInButton"
+	zoom_in_button.text = "Zoom +"
+	zoom_in_button.tooltip_text = "Zoom in (×1.5)."
+	zoom_in_button.custom_minimum_size = Vector2(72.0, TRANSPORT_HEIGHT)
+	transport_bar.add_child(zoom_in_button)
+	zoom_in_button.owner = root
 
 	# SeekSlider — max_value is set at runtime from duration_ms(); the
 	# controller guards programmatic updates with _syncing_slider.

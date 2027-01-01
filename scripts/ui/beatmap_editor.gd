@@ -41,6 +41,16 @@ const MAX_UNDO: int = 50
 ## target from the editor, so nothing else mirrors the value.
 const SNAP_THRESHOLD_MS: float = 80.0
 
+## Task 7: multiplicative zoom step for the Zoom In / Zoom Out transport
+## buttons (Zoom Out uses 1.0 / ZOOM_STEP).
+const ZOOM_STEP: float = 1.5
+
+## Task 7: the scale ZoomLabel reports as 100% — the timeline's default
+## px_per_ms. The clamped range (timeline ZOOM_MIN..ZOOM_MAX, 0.01..2.0)
+## therefore reads 10%..2000% on the label. The bounds themselves live in
+## timeline_control.gd only; this file never duplicates them.
+const DEFAULT_PX_PER_MS: float = 0.1
+
 signal beatmap_changed()
 signal playhead_changed(time_ms: float)
 signal save_completed(path: String)
@@ -90,6 +100,10 @@ var _drag_preview_ms: float = 0.0
 @onready var delete_button: Button = $TransportBar/DeleteButton
 ## Task 6: the snap toggle in the transport bar.
 @onready var snap_check: CheckBox = $TransportBar/SnapCheck
+## Task 7: zoom controls in the transport bar (out | % | in).
+@onready var zoom_out_button: Button = $TransportBar/ZoomOutButton
+@onready var zoom_label: Label = $TransportBar/ZoomLabel
+@onready var zoom_in_button: Button = $TransportBar/ZoomInButton
 @onready var error_dialog: AcceptDialog = $ErrorDialog
 
 ## Undo snapshots: {"notes": Array[Dictionary]} — deep copies of the note
@@ -118,6 +132,16 @@ func _ready() -> void:
 	snap_check.toggled.connect(_on_snap_toggled)
 	snap_check.button_pressed = GameSession.editor_snap_enabled
 	snap_enabled = GameSession.editor_snap_enabled
+	# Task 7 wiring: the zoom buttons scale around the timeline's horizontal
+	# center; the timeline's zoom_changed signal (fired for the button path
+	# AND the wheel path alike) drives the label and playhead centering.
+	# Wired before the error-state return below so the label reads 100%
+	# even with no beatmap loaded.
+	zoom_in_button.pressed.connect(_on_zoom_in_pressed)
+	zoom_out_button.pressed.connect(_on_zoom_out_pressed)
+	if timeline.has_signal("zoom_changed"):
+		timeline.zoom_changed.connect(_on_zoom_changed)
+	_update_zoom_label()
 	audio_player.finished.connect(_on_audio_finished)
 	# Task 2 wiring: the timeline asks the editor to seek, and the editor
 	# pushes its playhead into the timeline (guarded, existing style).
@@ -552,6 +576,69 @@ func _on_snap_toggled(pressed: bool) -> void:
 		timeline.queue_redraw()
 
 
+## Task 7: zoom the timeline by factor, anchoring on anchor_x. anchor_x < 0
+## (the default) anchors on the timeline's horizontal center. The clamp to
+## ZOOM_MIN..ZOOM_MAX lives in timeline.set_zoom — the single owner of the
+## bounds — so this never duplicates them. The zoom_changed signal the
+## timeline emits for any actual change refreshes the label and re-centers
+## an off-screen playhead; _update_zoom_label() here keeps the direct
+## button path in sync per the task doc sketch (idempotent with the signal
+## handler, so the two never disagree).
+func zoom_by(factor: float, anchor_x: float = -1.0) -> void:
+	if timeline == null or not timeline.has_method("set_zoom"):
+		return
+	var anchor: float = anchor_x
+	if anchor < 0.0:
+		anchor = timeline.size.x * 0.5
+	timeline.set_zoom(float(timeline.get("px_per_ms")) * factor, anchor)
+	_update_zoom_label()
+
+
+## Task 7 step 1: the transport buttons — in scales by ZOOM_STEP, out by
+## its reciprocal, both anchored on the timeline center.
+func _on_zoom_in_pressed() -> void:
+	zoom_by(ZOOM_STEP)
+
+
+func _on_zoom_out_pressed() -> void:
+	zoom_by(1.0 / ZOOM_STEP)
+
+
+## Task 7: the timeline reports an actual px_per_ms change (button or wheel
+## path). Refresh the label and keep the playhead visible.
+func _on_zoom_changed(_px_per_ms: float) -> void:
+	_update_zoom_label()
+	_center_playhead_if_offscreen()
+
+
+## Task 7 step 3: "%d%%" where 100% is the default 0.1 px/ms scale
+## (DEFAULT_PX_PER_MS). Rounded so float dust (0.1 * 1.5) never shows
+## 149%; the clamped range reads 10%..2000%.
+func _update_zoom_label() -> void:
+	if zoom_label == null or timeline == null:
+		return
+	var current: float = float(timeline.get("px_per_ms"))
+	var percent: int = int(round(current / DEFAULT_PX_PER_MS * 100.0))
+	zoom_label.text = "%d%%" % percent
+
+
+## Task 7 step 6: after a zoom the playhead may fall outside the viewport —
+## scroll so it sits back in the center (the timeline clamps the result into
+## range). Mirrors _scroll_note_into_view's guard style; skipped while the
+## playhead is already on screen so anchored zooms never move the view.
+func _center_playhead_if_offscreen() -> void:
+	if timeline == null \
+			or not timeline.has_method("time_to_x") \
+			or not timeline.has_method("set_scroll_ms") \
+			or not timeline.has_method("visible_duration_ms"):
+		return
+	var head_x: float = float(timeline.time_to_x(playhead_ms))
+	if head_x >= 0.0 and head_x <= timeline.size.x:
+		return
+	timeline.set_scroll_ms(
+			playhead_ms - float(timeline.visible_duration_ms()) / 2.0)
+
+
 ## Task 6 step 7: with no beat grid (no beatmap, or a chart that derived no
 ## beats) snapping is a no-op — disable the checkbox with an explanatory
 ## tooltip so the user knows why. Re-evaluated on every load_beatmap() and
@@ -808,6 +895,14 @@ func _exit_tree() -> void:
 	# Task 6 wiring teardown (guarded, same pattern as above).
 	if snap_check != null and snap_check.toggled.is_connected(_on_snap_toggled):
 		snap_check.toggled.disconnect(_on_snap_toggled)
+	# Task 7 wiring teardown (guarded, same pattern as above).
+	if zoom_in_button != null and zoom_in_button.pressed.is_connected(_on_zoom_in_pressed):
+		zoom_in_button.pressed.disconnect(_on_zoom_in_pressed)
+	if zoom_out_button != null and zoom_out_button.pressed.is_connected(_on_zoom_out_pressed):
+		zoom_out_button.pressed.disconnect(_on_zoom_out_pressed)
+	if timeline != null and timeline.has_signal("zoom_changed") \
+			and timeline.zoom_changed.is_connected(_on_zoom_changed):
+		timeline.zoom_changed.disconnect(_on_zoom_changed)
 	if timeline != null and timeline.has_signal("note_clicked") \
 			and timeline.note_clicked.is_connected(_on_note_clicked):
 		timeline.note_clicked.disconnect(_on_note_clicked)
