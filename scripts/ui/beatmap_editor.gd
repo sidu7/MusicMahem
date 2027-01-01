@@ -60,6 +60,14 @@ var snap_enabled: bool = true
 ## the _refresh_after_mutation() choke point (sorts shift indices), and it
 ## is mirrored into the timeline's selected_index highlight.
 var selected_index: int = -1
+## Task 5: drag state — owned by the editor; the timeline only emits the
+## lifecycle signals. _drag_index is -1 when no drag is in flight.
+var _drag_index: int = -1
+## Task 5: original time (ms) of the dragged note when the drag started.
+var _drag_start_time: int = 0
+## Task 5: latest preview time (ms) reported by the timeline; committed
+## through move_note() on release (never applied during the drag).
+var _drag_preview_ms: float = 0.0
 
 @onready var audio_player: AudioStreamPlayer = $AudioPlayer
 @onready var timeline: Control = $TimelinePanel/TimelineControl
@@ -105,6 +113,18 @@ func _ready() -> void:
 	# (guarded the same way as the seek connection above).
 	if timeline.has_signal("note_clicked"):
 		timeline.note_clicked.connect(_on_note_clicked)
+	# Task 5 wiring: the timeline reports the drag lifecycle; the editor owns
+	# the drag state and commits the move on release (guarded the same way).
+	if timeline.has_signal("note_drag_started"):
+		timeline.note_drag_started.connect(_on_note_drag_started)
+	if timeline.has_signal("note_dragged"):
+		timeline.note_dragged.connect(_on_note_dragged)
+	if timeline.has_signal("note_drag_ended"):
+		timeline.note_drag_ended.connect(_on_note_drag_ended)
+	# Task 5 step 5: mirror the snap flag into the timeline so its drag guide
+	# matches the editor (Task 6's snap toggle will keep both in sync).
+	if timeline.get("snap_enabled") != null:
+		timeline.set("snap_enabled", snap_enabled)
 	playhead_changed.connect(_on_playhead_for_timeline)
 
 	# Phase 3 exit criterion: the wizard hands the fresh chart over through
@@ -349,6 +369,52 @@ func _on_note_clicked(index: int) -> void:
 	set_selected_note(index)
 
 
+## Task 5 step 1: the timeline started a drag on the note at index — adopt
+## the drag state and select it. The control never mutates the chart here.
+func _on_note_drag_started(index: int) -> void:
+	if beatmap == null or not is_editing:
+		return
+	if index < 0 or index >= beatmap.notes.size():
+		return
+	_drag_index = index
+	_drag_start_time = int(beatmap.notes[index]["time"])
+	_drag_preview_ms = float(_drag_start_time)
+	set_selected_note(index)
+
+
+## Task 5 step 2: preview-only update — beatmap.notes is NOT touched until
+## the release commits through move_note().
+func _on_note_dragged(index: int, time_ms: float) -> void:
+	if index != _drag_index:
+		return
+	_drag_preview_ms = time_ms
+
+
+## Task 5 step 3: the drag ended — commit through the shared mutation path
+## (move_note routes via _refresh_after_mutation). The drag state stays live
+## until move_note() returns: move_note re-resolves the selection itself for
+## a drag commit (index == _drag_index, step 6) because the re-sort may have
+## shifted the index. A rejected move (duplicate target) mutates nothing and
+## keeps the selection the drag started with (step 1 selected it).
+func _on_note_drag_ended(index: int) -> void:
+	if index != _drag_index:
+		_clear_drag_state()
+		return
+	if beatmap == null or not is_editing \
+			or _drag_index < 0 or _drag_index >= beatmap.notes.size():
+		_clear_drag_state()
+		return
+	move_note(_drag_index, _drag_preview_ms)
+	_clear_drag_state()
+
+
+## Task 5: reset the drag state (idempotent).
+func _clear_drag_state() -> void:
+	_drag_index = -1
+	_drag_start_time = 0
+	_drag_preview_ms = 0.0
+
+
 ## Task 4: the Delete button removes the selected note — the same path the
 ## Delete/Backspace keys use. With no selection, delete_note(-1) is a no-op.
 func _on_delete_pressed() -> void:
@@ -473,9 +539,17 @@ func delete_note(index: int) -> bool:
 	return true
 
 
-## Move the note at index to new_time_ms. False for a missing beatmap, an
-## out-of-range index, a non-finite or negative time, or a move that would
-## collide with another note on the same (time, side) pair.
+## Task 5: move the note at index to new_time_ms — the drag-release commit
+## path (also callable directly). False — no mutation, no undo entry — for a
+## missing beatmap, an out-of-range index, a non-finite or negative time, or
+## a move onto another note's (time, side): the collision is reported through
+## _status() like add_note's duplicate guard. A valid move is rounded, snapped
+## (_snap_time — identity until Task 6) and clamped to 0..duration_ms BEFORE
+## push_undo, so the undo entry holds the original time. The chart re-sorts
+## and refreshes through the choke point. When the call commits an in-flight
+## drag (index == _drag_index), the selection is re-resolved by (time, side)
+## afterwards because the sort may have shifted the index (Task 5 step 6);
+## direct calls keep the choke point's cleared selection.
 func move_note(index: int, new_time_ms: float) -> bool:
 	if beatmap == null or not is_editing:
 		return false
@@ -484,14 +558,36 @@ func move_note(index: int, new_time_ms: float) -> bool:
 	if not is_finite(new_time_ms) or new_time_ms < 0.0:
 		return false
 	var note_time: int = int(round(new_time_ms))
-	var note: Dictionary = beatmap.notes[index]
-	if _has_note(note_time, str(note["side"]), index):
+	if snap_enabled:
+		note_time = _snap_time(note_time)
+	# Task 3/5: never move past the song's duration; negative times are
+	# rejected above, so the lower clamp is a safety net (add_note pattern).
+	note_time = clampi(note_time, 0, beatmap.duration_ms())
+	var side: String = str(beatmap.notes[index]["side"])
+	if _has_note(note_time, side, index):
+		_status("A %s note already exists at %d ms" % [side, note_time])
 		return false
+	var drag_commit: bool = index == _drag_index
 	push_undo()
-	note["time"] = note_time
+	beatmap.notes[index]["time"] = note_time
 	beatmap.sort_notes()
 	_refresh_after_mutation()
+	if drag_commit:
+		# Task 5 step 6: the re-sort may have shifted the index — re-resolve
+		# the selection by (committed time, side) so the highlight follows.
+		set_selected_note(_find_note_index(note_time, side))
 	return true
+
+
+## Task 5 step 6 helper: the current index of the note at (note_time, side),
+## or -1 when no note matches. Used to re-resolve the selection after a drag
+## commit shifted the indices through the re-sort.
+func _find_note_index(note_time: int, side: String) -> int:
+	for i: int in range(beatmap.notes.size()):
+		var note: Dictionary = beatmap.notes[i]
+		if int(note["time"]) == note_time and str(note["side"]) == side:
+			return i
+	return -1
 
 
 ## True when a note with (note_time, side) exists; except_index skips the
@@ -646,6 +742,16 @@ func _exit_tree() -> void:
 	if timeline != null and timeline.has_signal("note_clicked") \
 			and timeline.note_clicked.is_connected(_on_note_clicked):
 		timeline.note_clicked.disconnect(_on_note_clicked)
+	# Task 5 wiring teardown (guarded, same pattern as above).
+	if timeline != null and timeline.has_signal("note_drag_started") \
+			and timeline.note_drag_started.is_connected(_on_note_drag_started):
+		timeline.note_drag_started.disconnect(_on_note_drag_started)
+	if timeline != null and timeline.has_signal("note_dragged") \
+			and timeline.note_dragged.is_connected(_on_note_dragged):
+		timeline.note_dragged.disconnect(_on_note_dragged)
+	if timeline != null and timeline.has_signal("note_drag_ended") \
+			and timeline.note_drag_ended.is_connected(_on_note_drag_ended):
+		timeline.note_drag_ended.disconnect(_on_note_drag_ended)
 	# Task 2 wiring teardown (guarded, same pattern as above).
 	if timeline != null and timeline.has_signal("seek_requested") \
 			and timeline.seek_requested.is_connected(_on_timeline_seek_requested):
